@@ -28,6 +28,7 @@ package hudson.model;
 import static jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
 
 import com.infradna.tool.bridge_method_injector.WithBridgeMethods;
+import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.AbortException;
@@ -56,9 +57,11 @@ import java.io.OutputStream;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Collection;
 import java.util.List;
 import java.util.ListIterator;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.xml.transform.Source;
@@ -67,6 +70,7 @@ import javax.xml.transform.sax.SAXSource;
 import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 import jenkins.model.DirectlyModifiableTopLevelItemGroup;
+import jenkins.model.ItemUuids;
 import jenkins.model.Jenkins;
 import jenkins.model.Loadable;
 import jenkins.model.queue.ItemDeletion;
@@ -79,6 +83,7 @@ import org.apache.tools.ant.Project;
 import org.apache.tools.ant.taskdefs.Copy;
 import org.apache.tools.ant.types.FileSet;
 import org.kohsuke.accmod.Restricted;
+import org.kohsuke.accmod.restrictions.Beta;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 import org.kohsuke.args4j.Argument;
 import org.kohsuke.args4j.CmdLineException;
@@ -123,6 +128,12 @@ public abstract class AbstractItem extends Actionable implements Loadable, Item,
      */
     protected volatile String description;
 
+    /**
+     * This item's identity once it is pinned; null (and so not saved) until then. See {@link #getItemUuid}.
+     * A {@link UUID}, so that one read from configuration (posted or on disk) is a UUID in its usual form, or is not kept.
+     */
+    private volatile UUID itemUuid;
+
     @XStreamNotDeserializable
     private transient ItemGroup parent;
 
@@ -131,6 +142,9 @@ public abstract class AbstractItem extends Actionable implements Loadable, Item,
     protected AbstractItem(ItemGroup parent, String name) {
         this.parent = parent;
         doSetName(name);
+        if (ItemUuids.pinsNewItems()) { // a new item: loading one does not run the constructor
+            itemUuid = UUID.randomUUID();
+        }
     }
 
     @NonNull
@@ -351,6 +365,22 @@ public abstract class AbstractItem extends Actionable implements Loadable, Item,
     }
 
     /**
+     * Additional lock held by {@link #renameTo} (inside this item's own monitor) while the root
+     * directory is being moved, for subclasses that write into the root directory under some other
+     * lock. Code holding the returned lock must never acquire this item's or its parent's monitor.
+     */
+    Object getRenameLock() {
+        return this;
+    }
+
+    /**
+     * Called by {@link #renameTo} with {@link #getRenameLock} held, before anything is changed, to refuse
+     * the rename if something is about to write into the current root directory.
+     */
+    void checkRootDirMovable() {
+    }
+
+    /**
      * Renames this item.
      * Not all the Items need to support this operation, but if you decide to do so,
      * you can use this method.
@@ -381,72 +411,98 @@ public abstract class AbstractItem extends Actionable implements Loadable, Item,
                 // see http://www.nabble.com/error-on-renaming-project-tt18061629.html
                 Items.verifyItemDoesNotAlreadyExist(parent, newName, this);
 
-                File oldRoot = this.getRootDir();
+                // Kept to the directory move only: the fallback copy below overwrites, so nothing may
+                // write into either root directory meanwhile, and no parent/plugin code may run here.
+                synchronized (getRenameLock()) {
+                    checkRootDirMovable();
+                    File oldRoot = this.getRootDir();
 
-                doSetName(newName);
-                File newRoot = this.getRootDir();
+                    doSetName(newName);
+                    File newRoot = this.getRootDir();
 
-                boolean success = false;
+                    boolean success = false;
 
-                try { // rename data files
-                    boolean interrupted = false;
-                    boolean renamed = false;
+                    try { // rename data files
+                        boolean interrupted = false;
+                        boolean renamed = false;
 
-                    // try to rename the job directory.
-                    // this may fail on Windows due to some other processes
-                    // accessing a file.
-                    // so retry few times before we fall back to copy.
-                    for (int retry = 0; retry < 5; retry++) {
-                        if (oldRoot.renameTo(newRoot)) {
-                            renamed = true;
-                            break; // succeeded
+                        // try to rename the job directory.
+                        // this may fail on Windows due to some other processes
+                        // accessing a file.
+                        // so retry few times before we fall back to copy.
+                        for (int retry = 0; retry < 5; retry++) {
+                            try {
+                                Files.move(Util.fileToPath(oldRoot), Util.fileToPath(newRoot));
+                                renamed = true;
+                                break;
+                            } catch (java.nio.file.AccessDeniedException e) { // use FQN as we already imported one from spring here.
+                                if (!Functions.isWindows()) {
+                                    throw e;
+                                }
+                                try {
+                                    Thread.sleep(500);
+                                } catch (InterruptedException ie) {
+                                    // process the interruption later
+                                    interrupted = true;
+                                }
+                            }
                         }
-                        try {
-                            Thread.sleep(500);
-                        } catch (InterruptedException e) {
-                            // process the interruption later
-                            interrupted = true;
+
+                        if (interrupted)
+                            Thread.currentThread().interrupt();
+
+                        // Since changing the renaming api from java.io.File#renameTo to java.nio.file.Files#move,
+                        // no failure in Unix is retryable, control can only reach here on Windows.
+                        if (!renamed) {
+                            // failed to rename. it must be that some lengthy
+                            // process is going on
+                            // to prevent a rename operation. So do a copy. Ideally
+                            // we'd like to
+                            // later delete the old copy, but we can't reliably do
+                            // so, as before the VM
+                            // shuts down there might be a new job created under the
+                            // old name.
+
+                            // [SECURITY-4187] Refuse to copy if the directory contains symlinks,
+                            // as the Ant Copy task dereferences them into regular files.
+                            // As mentioned above, this only happens on Windows on rare occasion, so this is fine.
+                            try (var stream = Files.walk(Util.fileToPath(oldRoot))) {
+                                if (stream.anyMatch(Files::isSymbolicLink)) {
+                                    throw new IOException("""
+                                            Rename of %s failed, possibly because another process has files \
+                                            open in the directory. Cannot fall back to recursive-copy for security reasons \
+                                            because the directory contains symbolic links. Retry may succeed \
+                                            once the other process releases its lock.""".formatted(oldRoot));
+                                }
+                            }
+
+                            Copy cp = new Copy();
+                            cp.setProject(new Project());
+                            cp.setTodir(newRoot);
+                            FileSet src = new FileSet();
+                            src.setDir(oldRoot);
+                            cp.addFileset(src);
+                            cp.setOverwrite(true);
+                            cp.setPreserveLastModified(true);
+                            cp.setFailOnError(false); // keep going even if
+                                                        // there's an error
+                            cp.execute();
+
+                            // try to delete as much as possible
+                            try {
+                                Util.deleteRecursive(oldRoot);
+                            } catch (IOException e) {
+                                // but ignore the error, since we expect that
+                                LOGGER.log(Level.WARNING, "Ignoring IOException while deleting", e);
+                            }
                         }
+
+                        success = true;
+                    } finally {
+                        // if failed, back out the rename.
+                        if (!success)
+                            doSetName(oldName);
                     }
-
-                    if (interrupted)
-                        Thread.currentThread().interrupt();
-
-                    if (!renamed) {
-                        // failed to rename. it must be that some lengthy
-                        // process is going on
-                        // to prevent a rename operation. So do a copy. Ideally
-                        // we'd like to
-                        // later delete the old copy, but we can't reliably do
-                        // so, as before the VM
-                        // shuts down there might be a new job created under the
-                        // old name.
-                        Copy cp = new Copy();
-                        cp.setProject(new Project());
-                        cp.setTodir(newRoot);
-                        FileSet src = new FileSet();
-                        src.setDir(oldRoot);
-                        cp.addFileset(src);
-                        cp.setOverwrite(true);
-                        cp.setPreserveLastModified(true);
-                        cp.setFailOnError(false); // keep going even if
-                                                    // there's an error
-                        cp.execute();
-
-                        // try to delete as much as possible
-                        try {
-                            Util.deleteRecursive(oldRoot);
-                        } catch (IOException e) {
-                            // but ignore the error, since we expect that
-                            LOGGER.log(Level.WARNING, "Ignoring IOException while deleting", e);
-                        }
-                    }
-
-                    success = true;
-                } finally {
-                    // if failed, back out the rename.
-                    if (!success)
-                        doSetName(oldName);
                 }
 
                 parent.onRenamed(this, oldName, newName);
@@ -521,6 +577,53 @@ public abstract class AbstractItem extends Actionable implements Loadable, Item,
     public void onLoad(ItemGroup<? extends Item> parent, String name) throws IOException {
         this.parent = parent;
         doSetName(name);
+    }
+
+    /**
+     * An identity of this item that renames and moves do not change once it is pinned, unlike {@link #getFullName}.
+     * Until then it is derived from the full name. See {@link Item#getItemUuid}.
+     *
+     * @since TODO
+     */
+    @Override
+    @Restricted(Beta.class)
+    public @NonNull String getItemUuid() {
+        UUID id = itemUuid;
+        return id != null ? id.toString() : derivedItemUuid(getFullName());
+    }
+
+    /** Whether {@link #getItemUuid} is pinned, and so saved with this item. */
+    @Restricted(NoExternalUse.class)
+    public boolean isItemUuidPinned() {
+        return itemUuid != null;
+    }
+
+    /**
+     * Pins {@link #getItemUuid} as this identity, or unpins it given null, without saving this item.
+     * Use {@link ItemUuids#pin}, which saves it.
+     *
+     * @throws IllegalArgumentException if it is not a UUID
+     */
+    @Restricted(NoExternalUse.class)
+    public void setItemUuid(@CheckForNull String id) {
+        itemUuid = id == null ? null : UUID.fromString(id);
+    }
+
+    /** Gives this item a new, pinned identity (as for one that has another item's); the caller saves it. */
+    @Restricted(NoExternalUse.class)
+    public void newItemUuid() {
+        itemUuid = UUID.randomUUID();
+    }
+
+    /** Unpins this item's identity, which is then derived from its name again (as for a copy of a pinned item); the caller saves it. */
+    void unpinItemUuid() {
+        itemUuid = null;
+    }
+
+    /** The identity an unpinned item of this full name has. */
+    @Restricted(NoExternalUse.class)
+    public static @NonNull String derivedItemUuid(@NonNull String fullName) {
+        return UUID.nameUUIDFromBytes(("jenkins-item:" + fullName).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     /**
@@ -937,8 +1040,15 @@ public abstract class AbstractItem extends Actionable implements Loadable, Item,
             throw new IOException("Failed to process config.xml", e);
         }
 
-        // try to reflect the changes by reloading
-        Object o = Items.XSTREAM2.unmarshal(XStream2.getDefaultDriver().createReader(new StringReader(out.getBuffer().toString())), this, null, true);
+        Object o;
+        synchronized (this) { // as ItemUuids.pin is: a pin made meanwhile is not undone
+            UUID uuid = itemUuid; // configuration posted without it (as most is), or with one that is not a UUID, keeps the item's identity
+            // try to reflect the changes by reloading
+            o = Items.XSTREAM2.unmarshal(XStream2.getDefaultDriver().createReader(new StringReader(out.getBuffer().toString())), this, null, true);
+            if (itemUuid == null) {
+                itemUuid = uuid;
+            }
+        }
         if (o != this) {
             // ensure that we've got the same job type. extending this code to support updating
             // to different job type requires destroying & creating a new job type
@@ -976,6 +1086,7 @@ public abstract class AbstractItem extends Actionable implements Loadable, Item,
         // try to reflect the changes by reloading
         getConfigFile().unmarshal(this);
         Items.runWhileUpdatingByXml(() -> onLoad(getParent(), getParent().getItemName(getRootDir(), this)));
+        ItemUuids.reloaded(this); // its identity may have changed on disk
         Jenkins.get().rebuildDependencyGraphAsync();
     }
 
