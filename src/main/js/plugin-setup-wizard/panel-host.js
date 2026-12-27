@@ -29,6 +29,10 @@ import { escape } from "@/util/html";
 
 const FADE_DURATION = 250;
 
+export function logoUrl() {
+  return escape(`${document.head.dataset.imagesurl}/svgs/logo.svg`);
+}
+
 /**
  * Shows one panel of the wizard at a time.
  *
@@ -100,14 +104,20 @@ export default function createPanelHost(container, getTranslations) {
     currentPanel = panel;
     container.innerHTML = render(panel, data);
 
-    const header = container.querySelector(
-      ".app-setup-wizard__header--closeable",
-    );
-    header?.append(
-      createElementFromHtml(
-        `<button type="button" class="jenkins-button jenkins-button--tertiary close" aria-label="Close">${CLOSE}</button>`,
-      ),
-    );
+    container
+      .querySelector(".app-setup-wizard__header")
+      ?.prepend(
+        createElementFromHtml(
+          `<div class="app-setup-wizard__logo"><img src="${logoUrl()}" alt="" /><span>Jenkins</span></div>`,
+        ),
+      );
+    container
+      .querySelector(".app-setup-wizard__header--closeable")
+      ?.append(
+        createElementFromHtml(
+          `<button type="button" class="jenkins-button jenkins-button--tertiary close" aria-label="Close">${CLOSE}</button>`,
+        ),
+      );
 
     const versionTitle = getTranslations().installWizard_jenkinsVersionTitle;
     if (versionTitle) {

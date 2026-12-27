@@ -308,12 +308,7 @@ describe("setup wizard", () => {
       expect(installed()[0].plugins).toEqual(["ant", "timestamper"]);
       expect($("#installing-timestamper.pending")).not.toBeNull();
       expect($(".progress-bar").style.width).toMatch(/^33\.3/);
-      expect($$(".install-text .dependent").map((e) => e.textContent)).toEqual([
-        "Structs",
-      ]);
-      expect($$(".install-text .selected").map((e) => e.textContent)).toEqual([
-        "Ant",
-      ]);
+      expect($(".app-setup-wizard__progress-count").textContent).toBe("1 / 3");
 
       routes["/updateCenter/installStatus"] = status("CREATE_ADMIN_USER", {
         structs: "Success",
@@ -321,6 +316,30 @@ describe("setup wizard", () => {
         timestamper: "SuccessButRequiresRestart",
       });
       await shown("#setup-first-user");
+    });
+
+    it("shows the dependencies of the plugin that needs them", async () => {
+      const row = () =>
+        $("#installing-ant").textContent.replace(/\s+/g, " ").trim();
+      await start();
+      await shown(".install-recommended");
+      routes["/updateCenter/installStatus"] = status(
+        "INITIAL_PLUGINS_INSTALLING",
+        { structs: "Installing", ant: "Pending", timestamper: "Pending" },
+      );
+      await click(".install-recommended");
+
+      await shown("#installing-ant.installing");
+      expect(row()).toBe("Ant Structs");
+      expect($("#installing-timestamper.pending")).not.toBeNull();
+
+      routes["/updateCenter/installStatus"] = status(
+        "INITIAL_PLUGINS_INSTALLING",
+        { structs: "Success", ant: "Success", timestamper: "Installing" },
+      );
+      await shown("#installing-ant.success");
+      expect(row()).toBe("Ant Dependencies: 1");
+      expect($("#installing-timestamper.installing")).not.toBeNull();
     });
 
     it("shows progress when Jenkins responds instantly", async () => {

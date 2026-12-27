@@ -33,22 +33,33 @@ function progressPanel({ translations, installing }) {
       <h1>${title}</h1>
     </header>
     <div class="app-setup-wizard__body app-setup-wizard__installation">
-      <div class="app-progress-bar">
-        <span class="progress-bar app-progress-bar--animate" role="progressbar" aria-label="${title}" aria-valuemin="0" aria-valuemax="100" style="width: 0%;"></span>
+      <div class="app-setup-wizard__progress">
+        <h2 id="installing-title">${escape(translations.installWizard_installing_banner)}</h2>
+        <span class="app-setup-wizard__progress-count"></span>
+        <div class="app-progress-bar">
+          <span class="progress-bar app-progress-bar--animate" role="progressbar" aria-labelledby="installing-title" aria-valuemin="0" aria-valuemax="100" style="width: 0%;"></span>
+        </div>
       </div>
       <div class="app-setup-wizard__plugins">
-        ${installing
-          .map(
-            ({ name, title, installStatus }) =>
-              `<div class="selected-plugin ${installStatus}" id="installing-${toElementId(name)}">${escape(title)}</div>`,
-          )
-          .join("")}
+        ${installing.map((plugin) => progressRow(plugin, translations)).join("")}
       </div>
-      <div class="app-setup-wizard__log">
-        <div class="install-console-scroll">
-          <div class="install-text"></div>
-        </div>
-        <div class="app-setup-wizard__log-legend">${escape(translations.installWizard_installingConsole_dependencyIndicatorNote)}</div>
+    </div>`;
+}
+
+/** Shows a plugin with the dependency that is being installed for it, or how many were. */
+function progressRow(
+  { name, title, installStatus, dependencies, currentDependency },
+  translations,
+) {
+  let detail = currentDependency;
+  if (!detail && installStatus === "success" && dependencies > 0) {
+    detail = `${translations.installWizard_installCustom_dependenciesPrefix}: ${dependencies}`;
+  }
+  return `
+    <div class="selected-plugin ${installStatus}" id="installing-${toElementId(name)}">
+      <div>
+        ${escape(title)}
+        ${detail ? `<div class="app-setup-wizard__plugin-detail">${escape(detail)}</div>` : ""}
       </div>
     </div>`;
 }
@@ -119,6 +130,10 @@ function toState(installStatus) {
   return "pending";
 }
 
+function isComplete(installStatus) {
+  return ["success", "fail"].includes(toState(installStatus));
+}
+
 /**
  * The step that installs the selected plugins.
  */
@@ -134,6 +149,8 @@ export default function createInstallation({
   let installing = [];
   let failed = new Set();
   let resuming = false;
+  // the ID of the row that was last scrolled to
+  let followed;
 
   function initInstalling() {
     installing = plugins.selected
@@ -176,68 +193,73 @@ export default function createInstallation({
     pluginManager.installStatus(
       guard(({ jobs, state }) => {
         const complete = jobs.filter(({ installStatus }) =>
-          ["success", "fail"].includes(toState(installStatus)),
+          isComplete(installStatus),
         ).length;
         // there may be no jobs yet for the plugins that are pending
         const total = jobs.length || installing.length;
 
-        jobs.forEach((job) => {
-          trackFailure(job);
-          updateInstalling(job);
-        });
+        jobs.forEach(trackFailure);
+        updateInstalling(jobs);
 
         if (complete < total && state === "INITIAL_PLUGINS_INSTALLING") {
           panels.setPanel(progressPanel, { installing });
-          showJobs(jobs, (100 * complete) / total);
+          showCompleted(complete, total);
+          follow();
           setTimeout(updateProgress, POLL_INTERVAL);
         } else {
-          showJobs(jobs, 100);
+          showCompleted(total, total);
           showStatePanel(state);
         }
       }),
     );
   }
 
-  function updateInstalling({ name, installStatus }) {
-    const state = toState(installStatus);
-    if (state === "pending") {
-      return;
-    }
-    installing.forEach((plugin) => {
-      if (plugin.name === name) {
-        plugin.installStatus = state;
-      } else if (
-        plugin.installStatus === "pending" &&
-        state !== "fail" &&
-        plugins.dependenciesOf(plugin.name).includes(name)
-      ) {
-        // a plugin is being installed once its dependencies are
-        plugin.installStatus = "installing";
+  /**
+   * Updates the state of the selected plugins.
+   *
+   * Jobs run one at a time and in order, and the dependencies that a plugin still needs come right before it.
+   */
+  function updateInstalling(jobs) {
+    const current = jobs.find(
+      ({ installStatus }) => !isComplete(installStatus),
+    );
+    let dependencies = [];
+    jobs.forEach((job) => {
+      const plugin = installing.find(({ name }) => name === job.name);
+      if (!plugin) {
+        dependencies.push(job);
+        return;
       }
+      const isCurrent = job === current || dependencies.includes(current);
+      plugin.installStatus = isCurrent
+        ? "installing"
+        : toState(job.installStatus);
+      plugin.dependencies = dependencies.length;
+      plugin.currentDependency = dependencies.includes(current)
+        ? current.title
+        : undefined;
+      dependencies = [];
     });
   }
 
-  /** Updates the progress bar and the log of plugins. */
-  function showJobs(jobs, percentage) {
+  function showCompleted(complete, total) {
     const bar = wizard.querySelector(".progress-bar");
-    const log = wizard.querySelector(".install-console-scroll");
-    if (!bar || !log) {
+    if (!bar) {
       return;
     }
+    const percentage = (100 * complete) / total;
     bar.style.width = percentage + "%";
     bar.setAttribute("aria-valuenow", Math.round(percentage));
+    wizard.querySelector(".app-setup-wizard__progress-count").textContent =
+      `${complete} / ${total}`;
+  }
 
-    // follow the log, unless the user has scrolled up
-    const following = log.scrollTop + log.clientHeight >= log.scrollHeight - 1;
-    log.querySelector(".install-text").innerHTML = jobs
-      .filter(({ installStatus }) => toState(installStatus) !== "pending")
-      .map(
-        ({ name, title }) =>
-          `<div class="${plugins.isSelected(name) ? "selected" : "dependent"}">${escape(title)}</div>`,
-      )
-      .join("");
-    if (following) {
-      log.scrollTop = log.scrollHeight;
+  /** Scrolls to the plugin that is being installed, once for each plugin so that the user can still scroll. */
+  function follow() {
+    const row = wizard.querySelector(".selected-plugin.installing");
+    if (row && row.id !== followed) {
+      followed = row.id;
+      row.scrollIntoView?.({ block: "nearest" });
     }
   }
 

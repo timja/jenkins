@@ -27,7 +27,7 @@ import pluginManager from "@/api/pluginManager";
 import { createElementFromHtml } from "@/util/dom";
 import createForms from "./forms";
 import createInstallation from "./installation";
-import createPanelHost from "./panel-host";
+import createPanelHost, { logoUrl } from "./panel-host";
 import {
   completePanel,
   errorPanel,
@@ -48,14 +48,21 @@ const RESTART_POLL_INTERVAL = 1000;
 export default function createPluginSetupWizard(parent) {
   const wizard = createElementFromHtml(`
     <div class="plugin-setup-wizard app-setup-wizard">
-      <div class="app-setup-wizard__dialog"></div>
+      <div class="app-setup-wizard__dialog">
+        <div class="app-branding app-setup-wizard__branding">
+          <div class="app-branding__conic">
+            <img src="${logoUrl()}" alt="" />
+          </div>
+        </div>
+        <div class="app-setup-wizard__content"></div>
+      </div>
     </div>`);
   parent.append(wizard);
 
   let translations = {};
   const getTranslations = () => translations;
   const panels = createPanelHost(
-    wizard.querySelector(".app-setup-wizard__dialog"),
+    wizard.querySelector(".app-setup-wizard__content"),
     getTranslations,
   );
   const plugins = createPlugins();
