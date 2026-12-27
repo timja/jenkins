@@ -59,7 +59,8 @@ export function offlinePanel({ translations }) {
       <h2>${title}</h2>
       <div>${translations.installWizard_offline_message}</div>
       <div class="jenkins-buttons-row">
-        <button type="button" class="jenkins-button jenkins-button--primary show-proxy-config">${escape(translations.installWizard_configureProxy_label)}</button>
+        <button type="button" class="jenkins-button jenkins-button--primary start-over">${escape(translations.installWizard_retry)}</button>
+        <button type="button" class="jenkins-button show-proxy-config">${escape(translations.installWizard_configureProxy_label)}</button>
         <button type="button" class="jenkins-button skip-plugin-installs">${escape(translations.installWizard_skipPluginInstallations)}</button>
       </div>
     </div>`;

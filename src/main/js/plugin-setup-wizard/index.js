@@ -89,6 +89,12 @@ export default function createPluginSetupWizard(parent) {
     };
   }
 
+  function loadPlugins(onComplete) {
+    plugins.load(guard, onComplete, () =>
+      showError(translations.installWizard_error_updateSite),
+    );
+  }
+
   /** Shows the panel for an install state, by default the one that Jenkins is in. */
   function showStatePanel(state) {
     if (!state) {
@@ -161,10 +167,10 @@ export default function createPluginSetupWizard(parent) {
     ...installation.actions,
     ...forms.actions,
     ".install-recommended": () =>
-      plugins.load(guard, () =>
+      loadPlugins(() =>
         installation.install(pluginManager.recommendedPluginNames()),
       ),
-    ".install-custom": () => plugins.load(guard, selection.show),
+    ".install-custom": () => loadPlugins(selection.show),
     ".install-selected": () => installation.install(plugins.selected),
     ".skip-plugin-installs": () => installation.install([]),
     ".install-home": () => showStatePanel(),
@@ -199,7 +205,7 @@ export default function createPluginSetupWizard(parent) {
         showStatePanel,
         installPlugins: installation.install,
         pluginSelectionPanelData: selection.panelData,
-        loadPluginCategories: (onComplete) => plugins.load(guard, onComplete),
+        loadPluginCategories: (onComplete) => loadPlugins(onComplete),
       }),
     );
     return translationOverrides;
@@ -210,7 +216,7 @@ export default function createPluginSetupWizard(parent) {
     pluginManager.installStatus(
       guard(({ jobs, state }) => {
         if (jobs.length > 0) {
-          plugins.load(guard, () => {
+          loadPlugins(() => {
             installation.attach(jobs);
             showStatePanel(state);
           });
@@ -219,7 +225,7 @@ export default function createPluginSetupWizard(parent) {
         pluginManager.incompleteInstallStatus(
           guard((statuses) => {
             if (Object.keys(statuses).length > 0) {
-              plugins.load(guard, () => installation.showIncomplete(statuses));
+              loadPlugins(() => installation.showIncomplete(statuses));
             } else {
               showStatePanel();
             }

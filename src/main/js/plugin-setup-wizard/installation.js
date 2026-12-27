@@ -41,25 +41,18 @@ function progressPanel({ translations, installing }) {
         </div>
       </div>
       <div class="app-setup-wizard__plugins">
-        ${installing.map((plugin) => progressRow(plugin, translations)).join("")}
+        ${installing.map(progressRow).join("")}
       </div>
     </div>`;
 }
 
-/** Shows a plugin with the dependency that is being installed for it, or how many were. */
-function progressRow(
-  { name, title, installStatus, dependencies, currentDependency },
-  translations,
-) {
-  let detail = currentDependency;
-  if (!detail && installStatus === "success" && dependencies > 0) {
-    detail = `${translations.installWizard_installCustom_dependenciesPrefix}: ${dependencies}`;
-  }
+/** Shows a plugin with the dependency that is being installed for it. */
+function progressRow({ name, title, installStatus, currentDependency }) {
   return `
     <div class="selected-plugin ${installStatus}" id="installing-${toElementId(name)}">
       <div>
         ${escape(title)}
-        ${detail ? `<div class="app-setup-wizard__plugin-detail">${escape(detail)}</div>` : ""}
+        ${currentDependency ? `<div class="app-setup-wizard__plugin-detail">${escape(currentDependency)}</div>` : ""}
       </div>
     </div>`;
 }
@@ -76,7 +69,18 @@ function installedPlugins(installing) {
     </div>`;
 }
 
-function failuresPanel({ translations, installing }) {
+function failureRow({ name, title, errorMessage, neededBy }, translations) {
+  return `
+    <div class="selected-plugin fail" data-name="${toElementId(name)}">
+      <div>
+        <strong>${escape(title)}</strong>
+        ${errorMessage ? `<div class="app-setup-wizard__failure-reason">${escape(errorMessage)}</div>` : ""}
+        ${neededBy.length > 0 ? `<div>${escape(translations.installWizard_pluginInstallFailure_neededBy)} ${escape(neededBy.join(", "))}</div>` : ""}
+      </div>
+    </div>`;
+}
+
+function failuresPanel({ translations, causes }) {
   return `
     <header class="app-setup-wizard__header">
       <h1>${escape(translations.installWizard_welcomePanel_title)}</h1>
@@ -84,7 +88,9 @@ function failuresPanel({ translations, installing }) {
     <div class="app-setup-wizard__body app-setup-wizard__message">
       <h2>${escape(translations.installWizard_pluginInstallFailure_title)}</h2>
       <p>${escape(translations.installWizard_pluginInstallFailure_message)}</p>
-      ${installedPlugins(installing)}
+      <div class="app-setup-wizard__failures">
+        ${causes.map((cause) => failureRow(cause, translations)).join("")}
+      </div>
     </div>
     <footer class="app-setup-wizard__footer">
       <button type="button" class="jenkins-button jenkins-button--tertiary continue-with-failed-plugins">
@@ -134,6 +140,16 @@ function isComplete(installStatus) {
   return ["success", "fail"].includes(toState(installStatus));
 }
 
+/** Gets the last job for each plugin, as the jobs from before a retry are still listed. */
+function latestJobs(jobs) {
+  const latest = new Map();
+  jobs.forEach((job) => {
+    latest.delete(job.name);
+    latest.set(job.name, job);
+  });
+  return Array.from(latest.values());
+}
+
 /**
  * The step that installs the selected plugins.
  */
@@ -147,7 +163,8 @@ export default function createInstallation({
 }) {
   // the selected plugins, with their state as `installStatus`
   let installing = [];
-  let failed = new Set();
+  // the jobs that failed, by the name of the plugin
+  let failed = new Map();
   let resuming = false;
   // the ID of the row that was last scrolled to
   let followed;
@@ -159,16 +176,35 @@ export default function createInstallation({
       .map((plugin) => ({ ...plugin, installStatus: "pending" }));
   }
 
-  function trackFailure({ name, installStatus }) {
-    if (toState(installStatus) === "fail") {
-      failed.add(name);
+  function trackFailure(job) {
+    if (toState(job.installStatus) === "fail") {
+      failed.set(job.name, job);
     } else {
-      failed.delete(name);
+      failed.delete(job.name);
     }
+  }
+
+  /** Gets the plugins that failed by themselves, with the selected plugins that failed because of them. */
+  function failureCauses() {
+    const failedDependencies = (name) =>
+      plugins.dependenciesOf(name).filter((other) => failed.has(other));
+    return Array.from(failed.values())
+      .filter(({ name }) => failedDependencies(name).length === 0)
+      .map((job) => ({
+        ...job,
+        neededBy: installing
+          .filter(({ name }) => failedDependencies(name).includes(job.name))
+          .filter(({ name }) => failed.has(name))
+          .map(({ title }) => title),
+      }));
   }
 
   function install(names) {
     plugins.select(names);
+    startInstalling(names);
+  }
+
+  function startInstalling(names) {
     // a function of its own, so that the progress panel is shown afresh once the installation has started
     panels.setPanel((data) => progressPanel({ ...data, installing: [] }));
     pluginManager.installPlugins(
@@ -178,12 +214,12 @@ export default function createInstallation({
   }
 
   function showProgress() {
-    if (failed.size > 0) {
-      panels.setPanel(failuresPanel, { installing });
-      return;
-    }
     if (!resuming) {
       initInstalling();
+    }
+    if (failed.size > 0) {
+      panels.setPanel(failuresPanel, { causes: failureCauses() });
+      return;
     }
     panels.setPanel(progressPanel, { installing });
     setTimeout(updateProgress, POLL_INTERVAL);
@@ -191,7 +227,8 @@ export default function createInstallation({
 
   function updateProgress() {
     pluginManager.installStatus(
-      guard(({ jobs, state }) => {
+      guard(({ jobs: allJobs, state }) => {
+        const jobs = latestJobs(allJobs);
         const complete = jobs.filter(({ installStatus }) =>
           isComplete(installStatus),
         ).length;
@@ -234,7 +271,6 @@ export default function createInstallation({
       plugin.installStatus = isCurrent
         ? "installing"
         : toState(job.installStatus);
-      plugin.dependencies = dependencies.length;
       plugin.currentDependency = dependencies.includes(current)
         ? current.title
         : undefined;
@@ -264,16 +300,17 @@ export default function createInstallation({
   }
 
   function retryFailed() {
-    const names = [...failed];
-    failed = new Set();
-    install(names);
+    const names = Array.from(failed.keys());
+    failed = new Map();
+    // the plugins that succeeded stay selected, to show the progress of all of them
+    startInstalling(names);
   }
 
   function continueWithFailed() {
     pluginManager.installPluginsDone(() => {
       pluginManager.installStatus(
         guard(({ state }) => {
-          failed = new Set();
+          failed = new Map();
           showStatePanel(state);
         }),
       );
@@ -296,9 +333,14 @@ export default function createInstallation({
 
     /** Continues to show an installation that was started before the page was loaded. */
     attach(jobs) {
-      // jobs without a correlation ID weren't selected, so they are probably dependencies
+      // jobs without a correlation ID weren't selected, so they are probably dependencies; others are from a retry
+      const correlationId = jobs.find(
+        (job) => job.correlationId,
+      )?.correlationId;
       plugins.select(
-        jobs.filter((job) => job.correlationId).map(({ name }) => name),
+        jobs
+          .filter((job) => correlationId && job.correlationId === correlationId)
+          .map(({ name }) => name),
       );
       jobs.forEach(trackFailure);
     },
