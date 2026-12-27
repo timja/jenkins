@@ -24,7 +24,7 @@
 
 import jenkins from "@/util/jenkins";
 import securityConfig from "@/api/securityConfig";
-import { escape } from "./html";
+import { escape } from "@/util/html";
 
 function framePanel({ title, frame, skip, save }) {
   return `

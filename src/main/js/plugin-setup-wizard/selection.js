@@ -23,7 +23,7 @@
  */
 
 import { SEARCH } from "@/util/symbols";
-import { escape, toElementId } from "./html";
+import { escape, toElementId } from "@/util/html";
 
 const SHOW_SELECTED = "show:selected";
 

@@ -22,7 +22,7 @@
  * THE SOFTWARE.
  */
 
-import { escape, toElementId } from "./html";
+import { escape, toElementId } from "@/util/html";
 
 const POLL_INTERVAL = 250;
 

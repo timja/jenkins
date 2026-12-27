@@ -22,7 +22,7 @@
  * THE SOFTWARE.
  */
 
-import { xmlEscape } from "@/util/security";
+import { xmlEscape } from "./security";
 
 /** Escapes a value for use in HTML; missing values become empty. */
 export function escape(value) {

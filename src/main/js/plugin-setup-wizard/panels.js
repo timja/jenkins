@@ -22,7 +22,7 @@
  * THE SOFTWARE.
  */
 
-import { escape } from "./html";
+import { escape } from "@/util/html";
 
 export function loadingPanel() {
   return `<div class="app-setup-wizard__body app-setup-wizard__loading"><div class="lds-ellipsis"><div></div><div></div><div></div><div></div></div></div>`;

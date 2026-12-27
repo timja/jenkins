@@ -25,7 +25,7 @@
 import jenkins from "@/util/jenkins";
 import { createElementFromHtml } from "@/util/dom";
 import { CLOSE } from "@/util/symbols";
-import { escape } from "./html";
+import { escape } from "@/util/html";
 
 const FADE_DURATION = 250;
 
