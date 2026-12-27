@@ -25,14 +25,6 @@
 import translationsSource from "../../../core/src/main/resources/jenkins/install/pluginSetupWizard.properties?raw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Bootstrap's scrollspy needs jQuery functions that jQuery 4 doesn't have
-vi.mock("@/plugin-setup-wizard/bootstrap-detached", () => ({
-  enhanceJQueryWithBootstrap: ($) => {
-    $.fn.scrollspy = () => {};
-    return $;
-  },
-}));
-
 const TRANSLATIONS = Object.fromEntries(
   translationsSource
     .replace(/\\\n/g, "")
@@ -331,6 +323,43 @@ describe("setup wizard", () => {
       await shown("#setup-first-user");
     });
 
+    it("shows progress when Jenkins responds instantly", async () => {
+      latency = 0;
+      await start();
+      await shown(".install-recommended");
+      routes["/updateCenter/installStatus"] = status(
+        "INITIAL_PLUGINS_INSTALLING",
+        { ant: "Installing" },
+      );
+      await click(".install-recommended");
+
+      await shown("#installing-ant.installing");
+    });
+
+    it("retries nothing that has succeeded since", async () => {
+      await start({
+        "/updateCenter/installStatus": status("INITIAL_PLUGINS_INSTALLING", {
+          ant: "Installing",
+          git: "Installing",
+        }),
+      });
+      await shown("#installing-git.installing");
+      const jobs = (statuses) => status("INITIAL_PLUGINS_INSTALLING", statuses);
+      routes["/updateCenter/installStatus"] = jobs({
+        ant: "Failure",
+        git: "Installing",
+      });
+      await shown("#installing-ant.fail");
+      routes["/updateCenter/installStatus"] = jobs({
+        ant: "Success",
+        git: "Failure",
+      });
+      await click(".modal-footer .retry-failed-plugins");
+
+      await vi.waitFor(() => expect(installed()).toHaveLength(1));
+      expect(installed()[0].plugins).toEqual(["git"]);
+    });
+
     it("picks up an installation that is already running", async () => {
       await start({
         "/updateCenter/installStatus": status("INITIAL_PLUGINS_INSTALLING", {
@@ -479,6 +508,72 @@ describe("setup wizard", () => {
       expect($("#row-git").classList).not.toContain("show-dependencies");
     });
 
+    it("selects the same plugins with All after unticking one", () => {
+      $(".plugin-select-all").click();
+      $("#chk-ant").click();
+      $(".plugin-select-all").click();
+      expect(count()).toContain("(3/3)");
+    });
+
+    it("moves between plugins with the arrow keys", () => {
+      const press = (key) =>
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true }),
+        );
+      search("ADDS");
+      $("#chk-ant").focus();
+      press("ArrowDown");
+      expect(document.activeElement.id).toBe("chk-timestamper");
+      press("ArrowDown");
+      expect(document.activeElement.id).toBe("chk-timestamper");
+      press("ArrowUp");
+      expect(document.activeElement.id).toBe("chk-ant");
+    });
+
+    describe("category highlighting", () => {
+      const highlighted = () =>
+        $$(".categories li.active").map((e) => e.textContent.trim());
+
+      function scrollTo(top) {
+        $(".plugin-list").scrollTop = top;
+        $(".plugin-list").dispatchEvent(new Event("scroll"));
+      }
+
+      beforeEach(() => {
+        const layout = (element, values) =>
+          Object.entries(values).forEach(([name, value]) =>
+            Object.defineProperty(element, name, { value }),
+          );
+        layout($(".plugin-list"), { scrollHeight: 1000, clientHeight: 300 });
+        layout($("#Build_Features"), { offsetTop: 50 });
+        layout($("#Source_Code_Management"), { offsetTop: 500 });
+      });
+
+      it("follows the scroll position", () => {
+        scrollTo(100);
+        expect(highlighted()).toEqual(["Build Features"]);
+        scrollTo(495);
+        expect(highlighted()).toEqual(["Source Code Management"]);
+        scrollTo(0);
+        expect(highlighted()).toEqual([]);
+      });
+
+      it("shows the category that was clicked", () => {
+        search("git");
+        $("a[href='#Source_Code_Management']").click();
+        expect($("input[name=searchbox]").value).toBe("");
+        expect($(".plugin-list").scrollTop).toBe(500);
+
+        // a category that the list passes on the way
+        scrollTo(100);
+        expect(highlighted()).toEqual(["Source Code Management"]);
+
+        $(".plugin-list").dispatchEvent(new Event("scrollend"));
+        scrollTo(100);
+        expect(highlighted()).toEqual(["Build Features"]);
+      });
+    });
+
     it("goes back to the welcome panel", async () => {
       $(".install-home").click();
       await shown(".install-recommended");
@@ -516,13 +611,15 @@ describe("setup wizard", () => {
     it("shows the form again when the server rejects it", async () => {
       routes["/setupWizard/createAdminUser"] = fail(
         422,
-        "<html><body class='x'><header>Header</header><div id='page-body'><div id='main-panel'><p>Costs</p></div></div></body></html>",
+        "<html><body class='x'><header>Header</header><div id='page-body'><div id='main-panel'><p>Costs $1 $& more</p></div></div></body></html>",
       );
       const frame = await loadFrame("#setup-first-user", fields);
       await click(".save-first-user");
 
       await vi.waitFor(() =>
-        expect(frame.contentDocument.body.textContent).toContain("Costs"),
+        expect(frame.contentDocument.body.textContent).toContain(
+          "Costs $1 $& more",
+        ),
       );
       expect(frame.contentDocument.body.textContent).not.toContain("Header");
       expect($(".save-first-user").disabled).toBe(false);
@@ -652,6 +749,16 @@ describe("setup wizard", () => {
   });
 
   describe("extensions", () => {
+    it("starts without an extension that fails", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      window.setupWizardExtensions.push((wizard) => wizard.$wizard.on("x"));
+      await start();
+
+      await shown(".install-recommended");
+      expect(error).toHaveBeenCalledTimes(1);
+      error.mockRestore();
+    });
+
     it("can add states, actions and translations", async () => {
       const action = vi.fn();
       window.setupWizardExtensions.push((wizard) => {
