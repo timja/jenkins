@@ -26,25 +26,22 @@ import jenkins from "@/util/jenkins";
 import securityConfig from "@/api/securityConfig";
 import { escape } from "./html";
 
-function framePanel({ title, message = "", frame, skip, save }) {
+function framePanel({ title, frame, skip, save }) {
   return `
-    <div class="modal-header">
-      <h4 class="modal-title">${escape(title)}</h4>
+    <header class="app-setup-wizard__header">
+      <h1>${escape(title)}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__form">
+      ${frame}
     </div>
-    <div class="modal-body">
-      <div class="jumbotron welcome-panel security-panel">
-        ${message}
-        ${frame}
-      </div>
-    </div>
-    <div class="modal-footer">
+    <footer class="app-setup-wizard__footer">
       ${skip}
       ${save}
-    </div>`;
+    </footer>`;
 }
 
 function button(classes, label, disabled = true) {
-  return `<button type="button" class="btn ${classes}" ${disabled ? "disabled" : ""}>${escape(label)}</button>`;
+  return `<button type="button" class="jenkins-button ${classes}" ${disabled ? "disabled" : ""}>${escape(label)}</button>`;
 }
 
 function proxyPanel({ translations, baseUrl }) {
@@ -52,12 +49,12 @@ function proxyPanel({ translations, baseUrl }) {
     title: translations.installWizard_configureProxy_label,
     frame: `<iframe src="${escape(baseUrl())}/setupWizard/proxy-configuration" id="setup-proxy"></iframe>`,
     skip: button(
-      "btn-link install-home",
+      "jenkins-button--tertiary install-home",
       translations.installWizard_goBack,
       false,
     ),
     save: button(
-      "btn-primary save-proxy-config",
+      "jenkins-button--primary save-proxy-config",
       translations.installWizard_configureProxy_save,
     ),
   });
@@ -68,11 +65,11 @@ function firstUserPanel({ translations, baseUrl }) {
     title: translations.installWizard_addFirstUser_title,
     frame: `<iframe src="${escape(baseUrl())}/setupWizard/setupWizardFirstUser" id="setup-first-user"></iframe>`,
     skip: button(
-      "btn-link skip-first-user",
+      "jenkins-button--tertiary skip-first-user",
       translations.installWizard_skipFirstUser,
     ),
     save: button(
-      "btn-primary save-first-user",
+      "jenkins-button--primary save-first-user",
       translations.installWizard_saveFirstUser,
     ),
   });
@@ -83,11 +80,11 @@ function configureInstancePanel({ translations, baseUrl }) {
     title: translations.installWizard_addFirstUser_title,
     frame: `<iframe src="${escape(baseUrl())}/setupWizard/setupWizardConfigureInstance" id="setup-configure-instance"></iframe>`,
     skip: button(
-      "btn-link skip-configure-instance",
+      "jenkins-button--tertiary skip-configure-instance",
       translations.installWizard_skipConfigureInstance,
     ),
     save: button(
-      "btn-primary save-configure-instance",
+      "jenkins-button--primary save-configure-instance",
       translations.installWizard_saveConfigureInstance,
     ),
   });
@@ -150,7 +147,7 @@ export default function createForms({
     Object.entries(errors || {}).forEach(([name, message]) => {
       const row = frame()
         .contentDocument.querySelector(`[name="${CSS.escape(name)}"]`)
-        ?.closest("tr");
+        ?.closest(".jenkins-form-item");
       const error = row?.querySelector(".error-panel");
       if (error) {
         row.classList.add("has-error");

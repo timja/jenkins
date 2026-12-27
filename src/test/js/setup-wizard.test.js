@@ -158,9 +158,9 @@ async function loadFrame(selector, fields) {
   return frame;
 }
 
-const ROOT_URL_FIELD = `<table><tbody><tr>
-  <td><input name="rootUrl" value="nonsense"><div class="error-panel"></div></td>
-</tr></tbody></table>`;
+const ROOT_URL_FIELD = `<div class="jenkins-form-item">
+  <input name="rootUrl" value="nonsense"><div class="error-panel"></div>
+</div>`;
 
 describe("setup wizard", () => {
   beforeEach(() => {
@@ -354,7 +354,7 @@ describe("setup wizard", () => {
         ant: "Success",
         git: "Failure",
       });
-      await click(".modal-footer .retry-failed-plugins");
+      await click(".app-setup-wizard__footer .retry-failed-plugins");
 
       await vi.waitFor(() => expect(installed()).toHaveLength(1));
       expect(installed()[0].plugins).toEqual(["git"]);
@@ -382,12 +382,12 @@ describe("setup wizard", () => {
           { ant: "Success", timestamper: "Failure" },
         );
         await click(".install-recommended");
-        await shown(".modal-footer .retry-failed-plugins");
+        await shown(".app-setup-wizard__footer .retry-failed-plugins");
       });
 
       it("retries only the plugins that failed", async () => {
         expect($("[data-name=timestamper].fail")).not.toBeNull();
-        await click(".modal-footer .retry-failed-plugins");
+        await click(".app-setup-wizard__footer .retry-failed-plugins");
 
         await vi.waitFor(() => expect(installed()).toHaveLength(2));
         expect(installed()[1].plugins).toEqual(["timestamper"]);
@@ -395,7 +395,7 @@ describe("setup wizard", () => {
 
       it("can continue without them", async () => {
         routes["/updateCenter/installStatus"] = status("CREATE_ADMIN_USER", {});
-        await click(".modal-footer .continue-with-failed-plugins");
+        await click(".app-setup-wizard__footer .continue-with-failed-plugins");
 
         await shown("#setup-first-user");
         expect(posted("/pluginManager/installPluginsDone")).toHaveLength(1);
@@ -427,7 +427,7 @@ describe("setup wizard", () => {
     const count = () => $("#plugin-selected-info").textContent.trim();
 
     it("lists the plugins by category", () => {
-      expect($$(".select-category").map((e) => e.textContent)).toEqual([
+      expect($$(".select-category").map((e) => e.textContent.trim())).toEqual([
         "Build Features",
         "Source Code Management",
       ]);
@@ -472,8 +472,7 @@ describe("setup wizard", () => {
       search("apache");
       expect(matches()).toEqual(["ant"]);
 
-      $(".clear-search").click();
-      expect($("input[name=searchbox]").value).toBe("");
+      search("");
       expect($(".plugin-list").classList).not.toContain("searching");
     });
 
@@ -532,7 +531,7 @@ describe("setup wizard", () => {
 
     describe("category highlighting", () => {
       const highlighted = () =>
-        $$(".categories li.active").map((e) => e.textContent.trim());
+        $$(".task-link--active").map((e) => e.textContent.trim());
 
       function scrollTo(top) {
         $(".plugin-list").scrollTop = top;
@@ -639,7 +638,7 @@ describe("setup wizard", () => {
       await click(".skip-first-user");
 
       await shown(".install-done");
-      expect($(".modal-body").textContent).toContain(
+      expect($(".app-setup-wizard__body").textContent).toContain(
         "You have skipped the setup of an admin user",
       );
     });
@@ -691,7 +690,7 @@ describe("setup wizard", () => {
       await click(".skip-configure-instance");
 
       await shown(".install-done");
-      expect($(".modal-body").textContent).toContain(
+      expect($(".app-setup-wizard__body").textContent).toContain(
         "You have skipped the configuration of the Jenkins URL",
       );
     });
@@ -740,7 +739,7 @@ describe("setup wizard", () => {
       });
 
       await vi.waitFor(() =>
-        expect($(".modal-body")?.textContent).toContain(
+        expect($(".app-setup-wizard__body")?.textContent).toContain(
           "does not support an automated restart",
         ),
       );

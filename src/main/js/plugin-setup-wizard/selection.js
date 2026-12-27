@@ -22,6 +22,7 @@
  * THE SOFTWARE.
  */
 
+import { SEARCH } from "@/util/symbols";
 import { escape, toElementId } from "./html";
 
 const SHOW_SELECTED = "show:selected";
@@ -29,42 +30,40 @@ const SHOW_SELECTED = "show:selected";
 function selectionPanel({ translations, categories, plugins, expanded }) {
   const all = categories.flatMap((category) => category.plugins);
   return `
-    <div class="modal-header closeable">
-      <h4 class="modal-title">${escape(translations.installWizard_installCustom_title)}</h4>
-    </div>
-    <div class="modal-body plugin-selector">
-      <div class="categories col-sm-3">
-        <ul class="nav">
-          ${categories
-            .map(
-              ({ category }) =>
-                `<li><a href="#${toElementId(category)}" class="select-category">${escape(category)}</a></li>`,
-            )
-            .join("")}
-        </ul>
-      </div>
-      <div class="plugins col-sm-9">
-        <div class="plugin-select-controls">
-          <span class="plugin-select-actions">
-            <a href="#" class="plugin-select-all">${escape(translations.installWizard_installCustom_selectAll)}</a>
-            <a href="#" class="plugin-select-none">${escape(translations.installWizard_installCustom_selectNone)}</a>
-            <a href="#" class="plugin-select-recommended">${escape(translations.installWizard_installCustom_selectRecommended)}</a>
-          </span>
-          <span class="plugin-search-controls">
-            <input type="text" name="searchbox" class="form-control" />
-            <a href="#" class="clear-search">&times;</a>
-          </span>
-          <span id="plugin-selected-info" class="plugin-selected-info">
-            <a href="#" class="plugin-show-selected">${escape(translations.installWizard_installCustom_selected)}</a>
-            ${count(all, plugins)}
-          </span>
+    <header class="app-setup-wizard__header app-setup-wizard__header--closeable">
+      <h1>${escape(translations.installWizard_installCustom_title)}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__selection">
+      <nav class="categories tasks">
+        ${categories
+          .map(
+            ({ category }) => `
+              <div class="task">
+                <a href="#${toElementId(category)}" class="task-link select-category">${escape(category)}</a>
+              </div>`,
+          )
+          .join("")}
+      </nav>
+      <div class="plugins">
+        <div class="app-setup-wizard__controls">
+          <div class="jenkins-search">
+            <div class="jenkins-search__icon">${SEARCH}</div>
+            <input type="search" name="searchbox" class="jenkins-input jenkins-search__input" autocomplete="off" spellcheck="false" />
+          </div>
+          <button type="button" class="jenkins-button jenkins-button--tertiary plugin-select-all">${escape(translations.installWizard_installCustom_selectAll)}</button>
+          <button type="button" class="jenkins-button jenkins-button--tertiary plugin-select-none">${escape(translations.installWizard_installCustom_selectNone)}</button>
+          <button type="button" class="jenkins-button jenkins-button--tertiary plugin-select-recommended">${escape(translations.installWizard_installCustom_selectRecommended)}</button>
+          <button type="button" class="jenkins-button plugin-show-selected">
+            ${escape(translations.installWizard_installCustom_selected)}
+            <span id="plugin-selected-info">${count(all, plugins)}</span>
+          </button>
         </div>
         <div class="plugin-list">
-          <div class="plugin-list-description">${translations.installWizard_installCustom_pluginListDesc}</div>
+          <p class="app-setup-wizard__hint">${translations.installWizard_installCustom_pluginListDesc}</p>
           ${categories
             .map(
               (category) => `
-                <h2 id="${toElementId(category.category)}" class="expanded">${escape(category.category)} ${count(category.plugins, plugins)}</h2>
+                <h2 id="${toElementId(category.category)}">${escape(category.category)} ${count(category.plugins, plugins)}</h2>
                 <div class="plugins-for-category">
                   ${category.plugins
                     .map((plugin) =>
@@ -77,14 +76,14 @@ function selectionPanel({ translations, categories, plugins, expanded }) {
         </div>
       </div>
     </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-link install-home">
+    <footer class="app-setup-wizard__footer">
+      <button type="button" class="jenkins-button jenkins-button--tertiary install-home">
         ${escape(translations.installWizard_goBack)}
       </button>
-      <button type="button" class="btn btn-primary install-selected">
+      <button type="button" class="jenkins-button jenkins-button--primary install-selected">
         ${escape(translations.installWizard_goInstall)}
       </button>
-    </div>`;
+    </footer>`;
 }
 
 /** How many of the given plugins are selected, such as (5/44). */
@@ -111,37 +110,36 @@ function pluginRow(plugin, { translations, plugins, expanded }) {
 
   return `
     <div class="${classes.join(" ")}" id="row-${name}">
-      <label>
-        <span class="title">
+      <div class="app-setup-wizard__plugin-title">
+        <span class="jenkins-checkbox">
           <input type="checkbox" id="chk-${name}" name="${name}" ${selected ? "checked" : ""}/>
-          ${title}
-          <a href="${escape(plugin.website)}" target="_blank" class="website-link" rel="noopener noreferrer"
-             title="${title} ${escape(translations.installWizard_websiteLinkLabel)}"></a>
+          <label for="chk-${name}" class="title">${title}</label>
         </span>
+        <a href="${escape(plugin.website)}" target="_blank" class="website-link" rel="noopener noreferrer"
+           title="${title} ${escape(translations.installWizard_websiteLinkLabel)}"></a>
         ${
           dependencies.length > 0
-            ? `<a href="#" class="btn btn-link toggle-dependency-list" data-plugin-name="${name}" title="${title} ${dependenciesLabel}">
-                 <span class="badge">${dependencies.length}</span>
-               </a>`
+            ? `<button type="button" class="jenkins-button jenkins-button--tertiary toggle-dependency-list" data-plugin-name="${name}"
+                       title="${title} ${dependenciesLabel}" aria-expanded="${expanded.has(plugin.name)}"><span>${dependencies.length}</span></button>`
             : ""
         }
-        <span class="description">${plugin.excerpt || ""}</span>
-        ${
-          dependencies.length > 0
-            ? `<div class="dep-list">
-                 <h3 class="dep-title">${dependenciesLabel}</h3>
-                 ${dependencies
-                   .map((dependency) => plugins.get(dependency))
-                   .filter(Boolean)
-                   .map(
-                     ({ website, title }) =>
-                       `<a class="dep badge" href="${escape(website)}" rel="noopener noreferrer" target="_blank">${escape(title)}</a>`,
-                   )
-                   .join("")}
-               </div>`
-            : ""
-        }
-      </label>
+      </div>
+      <label for="chk-${name}" class="jenkins-checkbox__description description">${plugin.excerpt || ""}</label>
+      ${
+        dependencies.length > 0
+          ? `<div class="dep-list">
+               <span>${dependenciesLabel}</span>
+               ${dependencies
+                 .map((dependency) => plugins.get(dependency))
+                 .filter(Boolean)
+                 .map(
+                   ({ website, title }) =>
+                     `<a class="dep jenkins-badge" href="${escape(website)}" rel="noopener noreferrer" target="_blank">${escape(title)}</a>`,
+                 )
+                 .join("")}
+             </div>`
+          : ""
+      }
     </div>`;
 }
 
@@ -248,10 +246,9 @@ export default function createSelection({
 
   function highlightCategory(id) {
     wizard.querySelectorAll(".select-category").forEach((link) => {
-      link.parentElement.classList.toggle(
-        "active",
-        link.getAttribute("href") === "#" + id,
-      );
+      const current = link.getAttribute("href") === "#" + id;
+      link.classList.toggle("task-link--active", current);
+      link.setAttribute("aria-current", current);
     });
   }
 
@@ -274,12 +271,13 @@ export default function createSelection({
     scrollingToCategory = false;
   }
 
-  function toggleDependencies(link) {
-    const name = link.dataset.pluginName;
+  function toggleDependencies(button) {
+    const name = button.dataset.pluginName;
     if (!expanded.delete(name)) {
       expanded.add(name);
     }
-    link
+    button.setAttribute("aria-expanded", expanded.has(name));
+    button
       .closest(".plugin")
       .classList.toggle("show-dependencies", expanded.has(name));
   }
@@ -329,7 +327,6 @@ export default function createSelection({
         select(pluginManager.recommendedPluginNames()),
       ".plugin-show-selected": () =>
         setSearch(searchBox().value === SHOW_SELECTED ? "" : SHOW_SELECTED),
-      ".clear-search": () => setSearch(""),
       ".select-category": selectCategory,
     },
   };

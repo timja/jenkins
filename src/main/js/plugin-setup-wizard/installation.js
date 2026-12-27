@@ -29,17 +29,14 @@ const POLL_INTERVAL = 250;
 function progressPanel({ translations, installing }) {
   const title = escape(translations.installWizard_installing_title);
   return `
-    <div class="modal-header">
-      <h4 class="modal-title">${title}</h4>
-    </div>
-    <div class="modal-body installing-body">
-      <div class="jumbotron welcome-panel installing-panel">
-        <h1>${title}</h1>
-        <div class="progress">
-          <div class="progress-bar progress-bar-striped active" role="progressbar" aria-label="${title}" aria-valuemin="0" aria-valuemax="100" style="width: 0%;"></div>
-        </div>
+    <header class="app-setup-wizard__header">
+      <h1>${title}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__installation">
+      <div class="app-progress-bar">
+        <span class="progress-bar app-progress-bar--animate" role="progressbar" aria-label="${title}" aria-valuemin="0" aria-valuemax="100" style="width: 0%;"></span>
       </div>
-      <div class="selected-plugin-progress">
+      <div class="app-setup-wizard__plugins">
         ${installing
           .map(
             ({ name, title, installStatus }) =>
@@ -47,18 +44,18 @@ function progressPanel({ translations, installing }) {
           )
           .join("")}
       </div>
-      <div class="install-console">
+      <div class="app-setup-wizard__log">
         <div class="install-console-scroll">
           <div class="install-text"></div>
         </div>
-        <div class="dependency-legend">${escape(translations.installWizard_installingConsole_dependencyIndicatorNote)}</div>
+        <div class="app-setup-wizard__log-legend">${escape(translations.installWizard_installingConsole_dependencyIndicatorNote)}</div>
       </div>
     </div>`;
 }
 
 function installedPlugins(installing) {
   return `
-    <div class="selected-plugin-progress success-panel">
+    <div class="app-setup-wizard__plugins">
       ${installing
         .map(
           ({ name, title, installStatus }) =>
@@ -70,49 +67,42 @@ function installedPlugins(installing) {
 
 function failuresPanel({ translations, installing }) {
   return `
-    <div class="modal-header">
-      <h4 class="modal-title">${escape(translations.installWizard_welcomePanel_title)}</h4>
-    </div>
-    <div class="modal-body">
-      <div class="jumbotron welcome-panel success-panel">
-        <h1>${escape(translations.installWizard_pluginInstallFailure_title)}</h1>
-        <p>${escape(translations.installWizard_pluginInstallFailure_message)}</p>
-        <button type="button" class="btn btn-primary retry-failed-plugins">
-          ${escape(translations.installWizard_retry)}
-        </button>
-      </div>
+    <header class="app-setup-wizard__header">
+      <h1>${escape(translations.installWizard_welcomePanel_title)}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__message">
+      <h2>${escape(translations.installWizard_pluginInstallFailure_title)}</h2>
+      <p>${escape(translations.installWizard_pluginInstallFailure_message)}</p>
       ${installedPlugins(installing)}
     </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-link continue-with-failed-plugins">
+    <footer class="app-setup-wizard__footer">
+      <button type="button" class="jenkins-button jenkins-button--tertiary continue-with-failed-plugins">
         ${escape(translations.installWizard_continue)}
       </button>
-      <button type="button" class="btn btn-primary retry-failed-plugins">
+      <button type="button" class="jenkins-button jenkins-button--primary retry-failed-plugins">
         ${escape(translations.installWizard_retry)}
       </button>
-    </div>`;
+    </footer>`;
 }
 
 function incompletePanel({ translations, installing }) {
   return `
-    <div class="modal-header">
-      <h4 class="modal-title">${escape(translations.installWizard_installIncomplete_title)}</h4>
-    </div>
-    <div class="modal-body">
-      <div class="jumbotron welcome-panel success-panel">
-        <h1>${escape(translations.installWizard_installIncomplete_banner)}</h1>
-        <p>${escape(translations.installWizard_installIncomplete_message)}</p>
-      </div>
+    <header class="app-setup-wizard__header">
+      <h1>${escape(translations.installWizard_installIncomplete_title)}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__message">
+      <h2>${escape(translations.installWizard_installIncomplete_banner)}</h2>
+      <p>${escape(translations.installWizard_installIncomplete_message)}</p>
       ${installedPlugins(installing)}
     </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-link install-home">
+    <footer class="app-setup-wizard__footer">
+      <button type="button" class="jenkins-button jenkins-button--tertiary install-home">
         ${escape(translations.installWizard_goBack)}
       </button>
-      <button type="button" class="btn btn-primary resume-installation">
+      <button type="button" class="jenkins-button jenkins-button--primary resume-installation">
         ${escape(translations.installWizard_installIncomplete_resumeInstallationButtonLabel)}
       </button>
-    </div>`;
+    </footer>`;
 }
 
 /** Turns a status from the update center, such as SuccessButRequiresRestart, into the class that shows it. */

@@ -47,19 +47,15 @@ const RESTART_POLL_INTERVAL = 1000;
  */
 export default function createPluginSetupWizard(parent) {
   const wizard = createElementFromHtml(`
-    <div class="plugin-setup-wizard bootstrap-3">
-      <div class="modal fade in" style="display: block;">
-        <div class="modal-dialog">
-          <div class="modal-content"></div>
-        </div>
-      </div>
+    <div class="plugin-setup-wizard app-setup-wizard">
+      <div class="app-setup-wizard__dialog"></div>
     </div>`);
   parent.append(wizard);
 
   let translations = {};
   const getTranslations = () => translations;
   const panels = createPanelHost(
-    wizard.querySelector(".modal-content"),
+    wizard.querySelector(".app-setup-wizard__dialog"),
     getTranslations,
   );
   const plugins = createPlugins();

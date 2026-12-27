@@ -25,28 +25,26 @@
 import { escape } from "./html";
 
 export function loadingPanel() {
-  return `<div class="loader"></div>`;
+  return `<div class="app-setup-wizard__body app-setup-wizard__loading"><div class="lds-ellipsis"><div></div><div></div><div></div><div></div></div></div>`;
 }
 
 export function welcomePanel({ translations }) {
   return `
-    <div class="modal-header closeable">
-      <h4 class="modal-title">${escape(translations.installWizard_welcomePanel_title)}</h4>
-    </div>
-    <div class="modal-body setup-wizard-heading">
-      <div class="jumbotron welcome-panel">
-        <h1>${escape(translations.installWizard_welcomePanel_banner)}</h1>
-        <p>${escape(translations.installWizard_welcomePanel_message)}</p>
-        <p class="button-set">
-          <a class="btn btn-primary btn-lg btn-huge install-recommended" href="#" role="button">
-            <b>${escape(translations.installWizard_welcomePanel_recommendedActionTitle)}</b>
-            <sub>${escape(translations.installWizard_welcomePanel_recommendedActionDetails)}</sub>
-          </a>
-          <a class="btn btn-default btn-lg btn-huge install-custom" href="#" role="button">
-            <b>${escape(translations.installWizard_welcomePanel_customizeActionTitle)}</b>
-            <sub>${escape(translations.installWizard_welcomePanel_customizeActionDetails)}</sub>
-          </a>
-        </p>
+    <header class="app-setup-wizard__header app-setup-wizard__header--closeable">
+      <h1>${escape(translations.installWizard_welcomePanel_title)}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__message">
+      <h2>${escape(translations.installWizard_welcomePanel_banner)}</h2>
+      <p>${escape(translations.installWizard_welcomePanel_message)}</p>
+      <div class="app-setup-wizard__choices">
+        <button type="button" class="jenkins-button jenkins-button--primary app-setup-wizard__choice install-recommended">
+          <span>${escape(translations.installWizard_welcomePanel_recommendedActionTitle)}</span>
+          <span>${escape(translations.installWizard_welcomePanel_recommendedActionDetails)}</span>
+        </button>
+        <button type="button" class="jenkins-button app-setup-wizard__choice install-custom">
+          <span>${escape(translations.installWizard_welcomePanel_customizeActionTitle)}</span>
+          <span>${escape(translations.installWizard_welcomePanel_customizeActionDetails)}</span>
+        </button>
       </div>
     </div>`;
 }
@@ -54,37 +52,33 @@ export function welcomePanel({ translations }) {
 export function offlinePanel({ translations }) {
   const title = escape(translations.installWizard_offline_title);
   return `
-    <div class="modal-header">
-      <h4 class="modal-title">${title}</h4>
-    </div>
-    <div class="modal-body">
-      <div class="jumbotron welcome-panel offline">
-        <h1>${title}</h1>
-        <p>${translations.installWizard_offline_message}</p>
-        <p>
-          <button type="button" class="btn btn-primary show-proxy-config">${escape(translations.installWizard_configureProxy_label)}</button>
-          <button type="button" class="btn btn-primary skip-plugin-installs">${escape(translations.installWizard_skipPluginInstallations)}</button>
-        </p>
+    <header class="app-setup-wizard__header">
+      <h1>${title}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__message">
+      <h2>${title}</h2>
+      <div>${translations.installWizard_offline_message}</div>
+      <div class="jenkins-buttons-row">
+        <button type="button" class="jenkins-button jenkins-button--primary show-proxy-config">${escape(translations.installWizard_configureProxy_label)}</button>
+        <button type="button" class="jenkins-button skip-plugin-installs">${escape(translations.installWizard_skipPluginInstallations)}</button>
       </div>
     </div>`;
 }
 
 export function errorPanel({ translations, errorMessage }) {
   return `
-    <div class="modal-header">
-      <h4 class="modal-title">${escape(translations.installWizard_error_title)}</h4>
+    <header class="app-setup-wizard__header">
+      <h1>${escape(translations.installWizard_error_title)}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__message" id="error-message">
+      <h2>${escape(translations.installWizard_error_header)}</h2>
+      <div class="jenkins-alert jenkins-alert-danger">${escape(errorMessage)}</div>
     </div>
-    <div class="modal-body">
-      <div class="container error-container" id="error-message">
-        <h1>${escape(translations.installWizard_error_header)}</h1>
-        <div class="alert alert-danger fade in">${escape(errorMessage)}</div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-primary start-over">
+    <footer class="app-setup-wizard__footer">
+      <button type="button" class="jenkins-button jenkins-button--primary start-over">
         ${escape(translations.installWizard_retry)}
       </button>
-    </div>`;
+    </footer>`;
 }
 
 export function completePanel({
@@ -96,7 +90,7 @@ export function completePanel({
   let banner = translations.installWizard_installComplete_banner;
   let text = translations.installWizard_installComplete_message;
   let button = `
-    <button type="button" class="btn btn-primary install-done">
+    <button type="button" class="jenkins-button jenkins-button--primary install-done">
       ${escape(translations.installWizard_installComplete_finishButtonLabel)}
     </button>`;
   if (restartRequired) {
@@ -105,7 +99,7 @@ export function completePanel({
       text =
         translations.installWizard_installComplete_installComplete_restartRequiredMessage;
       button = `
-        <button type="button" class="btn btn-primary install-done-restart">
+        <button type="button" class="jenkins-button jenkins-button--primary install-done-restart">
           ${escape(translations.installWizard_installComplete_restartLabel)}
         </button>`;
     } else {
@@ -115,15 +109,13 @@ export function completePanel({
     }
   }
   return `
-    <div class="modal-header">
-      <h4 class="modal-title">${escape(translations.installWizard_installComplete_title)}</h4>
-    </div>
-    <div class="modal-body">
-      <div class="jumbotron welcome-panel success-panel">
-        <h1>${escape(banner)}</h1>
-        ${message}
-        <p>${escape(text)}</p>
-        ${button}
-      </div>
+    <header class="app-setup-wizard__header">
+      <h1>${escape(translations.installWizard_installComplete_title)}</h1>
+    </header>
+    <div class="app-setup-wizard__body app-setup-wizard__message">
+      <h2>${escape(banner)}</h2>
+      ${message}
+      <p>${escape(text)}</p>
+      <div class="jenkins-buttons-row">${button}</div>
     </div>`;
 }

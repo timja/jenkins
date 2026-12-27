@@ -24,6 +24,7 @@
 
 import jenkins from "@/util/jenkins";
 import { createElementFromHtml } from "@/util/dom";
+import { CLOSE } from "@/util/symbols";
 import { escape } from "./html";
 
 const FADE_DURATION = 250;
@@ -61,7 +62,10 @@ export default function createPanelHost(container, getTranslations) {
     const fading = next !== undefined;
     next = undefined;
     if (panel === currentPanel) {
-      container.querySelector(".modal-body")?.getAnimations?.()[0]?.cancel();
+      container
+        .querySelector(".app-setup-wizard__body")
+        ?.getAnimations?.()[0]
+        ?.cancel();
       update(render(panel, data));
       loadContent(onComplete);
       return;
@@ -75,7 +79,7 @@ export default function createPanelHost(container, getTranslations) {
 
   /** Fades out the current panel, if it has anything to fade. */
   function fadeOut() {
-    const body = container.querySelector(".modal-body");
+    const body = container.querySelector(".app-setup-wizard__body");
     if (!body?.animate) {
       return Promise.resolve();
     }
@@ -96,18 +100,22 @@ export default function createPanelHost(container, getTranslations) {
     currentPanel = panel;
     container.innerHTML = render(panel, data);
 
-    const header = container.querySelector(".modal-header.closeable");
-    header?.prepend(
+    const header = container.querySelector(
+      ".app-setup-wizard__header--closeable",
+    );
+    header?.append(
       createElementFromHtml(
-        `<button type="button" class="close" aria-label="Close"><span aria-hidden="true">&times;</span></button>`,
+        `<button type="button" class="jenkins-button jenkins-button--tertiary close" aria-label="Close">${CLOSE}</button>`,
       ),
     );
 
     const versionTitle = getTranslations().installWizard_jenkinsVersionTitle;
     if (versionTitle) {
-      let footer = container.querySelector(".modal-footer");
+      let footer = container.querySelector(".app-setup-wizard__footer");
       if (!footer) {
-        footer = createElementFromHtml(`<div class="modal-footer"></div>`);
+        footer = createElementFromHtml(
+          `<footer class="app-setup-wizard__footer"></footer>`,
+        );
         container.append(footer);
       }
       footer.prepend(
