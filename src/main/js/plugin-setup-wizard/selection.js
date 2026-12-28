@@ -22,70 +22,52 @@
  * THE SOFTWARE.
  */
 
-import { escape, toElementId } from "./html";
+import { toElementId } from "./html";
+import { cloneElement } from "./templates";
 
 const SHOW_SELECTED = "show:selected";
 
-function selectionPanel({ translations, categories, plugins, expanded }) {
-  const all = categories.flatMap((category) => category.plugins);
-  return `
-    <div class="modal-header closeable">
-      <h4 class="modal-title">${escape(translations.installWizard_installCustom_title)}</h4>
-    </div>
-    <div class="modal-body plugin-selector">
-      <div class="categories col-sm-3">
-        <ul class="nav">
-          ${categories
-            .map(
-              ({ category }) =>
-                `<li><a href="#${toElementId(category)}" class="select-category">${escape(category)}</a></li>`,
-            )
-            .join("")}
-        </ul>
-      </div>
-      <div class="plugins col-sm-9">
-        <div class="plugin-select-controls">
-          <span class="plugin-select-actions">
-            <a href="#" class="plugin-select-all">${escape(translations.installWizard_installCustom_selectAll)}</a>
-            <a href="#" class="plugin-select-none">${escape(translations.installWizard_installCustom_selectNone)}</a>
-            <a href="#" class="plugin-select-recommended">${escape(translations.installWizard_installCustom_selectRecommended)}</a>
-          </span>
-          <span class="plugin-search-controls">
-            <input type="text" name="searchbox" class="form-control" />
-            <a href="#" class="clear-search">&times;</a>
-          </span>
-          <span id="plugin-selected-info" class="plugin-selected-info">
-            <a href="#" class="plugin-show-selected">${escape(translations.installWizard_installCustom_selected)}</a>
-            ${count(all, plugins)}
-          </span>
-        </div>
-        <div class="plugin-list">
-          <div class="plugin-list-description">${translations.installWizard_installCustom_pluginListDesc}</div>
-          ${categories
-            .map(
-              (category) => `
-                <h2 id="${toElementId(category.category)}" class="expanded">${escape(category.category)} ${count(category.plugins, plugins)}</h2>
-                <div class="plugins-for-category">
-                  ${category.plugins
-                    .map((plugin) =>
-                      pluginRow(plugin, { translations, plugins, expanded }),
-                    )
-                    .join("")}
-                </div>`,
-            )
-            .join("")}
-        </div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-link install-home">
-        ${escape(translations.installWizard_goBack)}
-      </button>
-      <button type="button" class="btn btn-primary install-selected">
-        ${escape(translations.installWizard_goInstall)}
-      </button>
-    </div>`;
-}
+const selectionPanel = {
+  template: "setup-wizard-selection",
+
+  fill(container, { categories, plugins }) {
+    const links = container.querySelector(".categories .nav");
+    const list = container.querySelector(".plugin-list");
+    categories.forEach(({ category, plugins: listed }) => {
+      const link = cloneElement("setup-wizard-category-link");
+      link.querySelector("a").href = `#${toElementId(category)}`;
+      link.querySelector("a").textContent = category;
+      links.append(link);
+
+      const heading = document.createElement("h2");
+      heading.id = toElementId(category);
+      heading.className = "expanded";
+      const group = document.createElement("div");
+      group.className = "plugins-for-category";
+      listed.forEach((plugin) => group.append(createRow(plugin, plugins)));
+      list.append(heading, group);
+    });
+  },
+
+  update(container, { categories, plugins, expanded }) {
+    categories.forEach(({ category, plugins: listed }) => {
+      container.querySelector(
+        `#${CSS.escape(toElementId(category))}`,
+      ).textContent = `${category} ${count(listed, plugins)}`;
+    });
+    container.querySelector("#plugin-selected-info").textContent = count(
+      categories.flatMap((category) => category.plugins),
+      plugins,
+    );
+    container.querySelectorAll(".plugin").forEach((row) => {
+      const { name } = row.dataset;
+      const selected = plugins.isSelected(name);
+      row.classList.toggle("selected", selected);
+      row.querySelector("input").checked = selected;
+      row.classList.toggle("show-dependencies", expanded.has(name));
+    });
+  },
+};
 
 /** How many of the given plugins are selected, such as (5/44). */
 function count(listed, plugins) {
@@ -93,56 +75,43 @@ function count(listed, plugins) {
   return `(${selected.length}/${listed.length})`;
 }
 
-function pluginRow(plugin, { translations, plugins, expanded }) {
-  const name = escape(plugin.name);
-  const title = escape(plugin.title);
-  const selected = plugins.isSelected(plugin.name);
-  const dependencies = plugins.dependenciesOf(plugin.name);
-  const dependenciesLabel = escape(
-    translations.installWizard_installIncomplete_dependenciesLabel,
-  );
-  const classes = ["plugin", toElementId(plugin.name)];
-  if (selected) {
-    classes.push("selected");
-  }
-  if (expanded.has(plugin.name)) {
-    classes.push("show-dependencies");
-  }
+function createRow({ name, title, website, excerpt }, plugins) {
+  const row = cloneElement("setup-wizard-plugin");
+  row.id = `row-${name}`;
+  row.dataset.name = name;
+  row.classList.add(toElementId(name));
 
-  return `
-    <div class="${classes.join(" ")}" id="row-${name}">
-      <label>
-        <span class="title">
-          <input type="checkbox" id="chk-${name}" name="${name}" ${selected ? "checked" : ""}/>
-          ${title}
-          <a href="${escape(plugin.website)}" target="_blank" class="website-link" rel="noopener noreferrer"
-             title="${title} ${escape(translations.installWizard_websiteLinkLabel)}"></a>
-        </span>
-        ${
-          dependencies.length > 0
-            ? `<a href="#" class="btn btn-link toggle-dependency-list" data-plugin-name="${name}" title="${title} ${dependenciesLabel}">
-                 <span class="badge">${dependencies.length}</span>
-               </a>`
-            : ""
-        }
-        <span class="description">${plugin.excerpt || ""}</span>
-        ${
-          dependencies.length > 0
-            ? `<div class="dep-list">
-                 <h3 class="dep-title">${dependenciesLabel}</h3>
-                 ${dependencies
-                   .map((dependency) => plugins.get(dependency))
-                   .filter(Boolean)
-                   .map(
-                     ({ website, title }) =>
-                       `<a class="dep badge" href="${escape(website)}" rel="noopener noreferrer" target="_blank">${escape(title)}</a>`,
-                   )
-                   .join("")}
-               </div>`
-            : ""
-        }
-      </label>
-    </div>`;
+  const checkbox = row.querySelector("input");
+  checkbox.id = `chk-${name}`;
+  checkbox.name = name;
+  row.querySelector(".plugin-title").textContent = title;
+  // the update center provides HTML
+  row.querySelector(".description").innerHTML = excerpt || "";
+
+  const link = row.querySelector(".website-link");
+  link.href = website || "";
+  link.title = `${title} ${link.title}`;
+
+  const toggle = row.querySelector(".toggle-dependency-list");
+  const list = row.querySelector(".dep-list");
+  const dependencies = plugins.dependenciesOf(name);
+  if (dependencies.length === 0) {
+    toggle.remove();
+    list.remove();
+    return row;
+  }
+  toggle.title = `${title} ${toggle.title}`;
+  toggle.querySelector("span").textContent = dependencies.length;
+  dependencies
+    .map(plugins.get)
+    .filter(Boolean)
+    .forEach((dependency) => {
+      const badge = cloneElement("setup-wizard-dependency");
+      badge.href = dependency.website || "";
+      badge.textContent = dependency.title;
+      list.append(badge);
+    });
+  return row;
 }
 
 /**
@@ -274,14 +243,12 @@ export default function createSelection({
     scrollingToCategory = false;
   }
 
-  function toggleDependencies(link) {
-    const name = link.dataset.pluginName;
+  function toggleDependencies(button) {
+    const { name } = button.closest(".plugin").dataset;
     if (!expanded.delete(name)) {
       expanded.add(name);
     }
-    link
-      .closest(".plugin")
-      .classList.toggle("show-dependencies", expanded.has(name));
+    refresh();
   }
 
   wizard.addEventListener("change", (event) => {

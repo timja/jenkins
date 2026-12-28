@@ -24,74 +24,10 @@
 
 import jenkins from "@/util/jenkins";
 import securityConfig from "@/api/securityConfig";
-import { escape } from "./html";
 
-function framePanel({ title, message = "", frame, skip, save }) {
-  return `
-    <div class="modal-header">
-      <h4 class="modal-title">${escape(title)}</h4>
-    </div>
-    <div class="modal-body">
-      <div class="jumbotron welcome-panel security-panel">
-        ${message}
-        ${frame}
-      </div>
-    </div>
-    <div class="modal-footer">
-      ${skip}
-      ${save}
-    </div>`;
-}
-
-function button(classes, label, disabled = true) {
-  return `<button type="button" class="btn ${classes}" ${disabled ? "disabled" : ""}>${escape(label)}</button>`;
-}
-
-function proxyPanel({ translations, baseUrl }) {
-  return framePanel({
-    title: translations.installWizard_configureProxy_label,
-    frame: `<iframe src="${escape(baseUrl())}/setupWizard/proxy-configuration" id="setup-proxy"></iframe>`,
-    skip: button(
-      "btn-link install-home",
-      translations.installWizard_goBack,
-      false,
-    ),
-    save: button(
-      "btn-primary save-proxy-config",
-      translations.installWizard_configureProxy_save,
-    ),
-  });
-}
-
-function firstUserPanel({ translations, baseUrl }) {
-  return framePanel({
-    title: translations.installWizard_addFirstUser_title,
-    frame: `<iframe src="${escape(baseUrl())}/setupWizard/setupWizardFirstUser" id="setup-first-user"></iframe>`,
-    skip: button(
-      "btn-link skip-first-user",
-      translations.installWizard_skipFirstUser,
-    ),
-    save: button(
-      "btn-primary save-first-user",
-      translations.installWizard_saveFirstUser,
-    ),
-  });
-}
-
-function configureInstancePanel({ translations, baseUrl }) {
-  return framePanel({
-    title: translations.installWizard_addFirstUser_title,
-    frame: `<iframe src="${escape(baseUrl())}/setupWizard/setupWizardConfigureInstance" id="setup-configure-instance"></iframe>`,
-    skip: button(
-      "btn-link skip-configure-instance",
-      translations.installWizard_skipConfigureInstance,
-    ),
-    save: button(
-      "btn-primary save-configure-instance",
-      translations.installWizard_saveConfigureInstance,
-    ),
-  });
-}
+const proxyPanel = { template: "setup-wizard-proxy" };
+const firstUserPanel = { template: "setup-wizard-first-user" };
+const configureInstancePanel = { template: "setup-wizard-configure-instance" };
 
 /**
  * The steps that show a form of Jenkins in a frame.
@@ -102,7 +38,6 @@ export default function createForms({
   showStatePanel,
   showCompletePanel,
   showError,
-  getTranslations,
 }) {
   let firstUserSkipped = false;
 
@@ -167,9 +102,10 @@ export default function createForms({
         if (response.status === "ok") {
           showStatePanel();
         } else {
-          showError(
-            "Error trying to create first user: " + response.statusText,
-          );
+          showError({
+            details:
+              "Error trying to create first user: " + response.statusText,
+          });
         }
       },
       showResponse,
@@ -184,9 +120,7 @@ export default function createForms({
       ({ url }) => {
         // as in InstallState.ConfigureInstance.initializeState
         if (url) {
-          showCompletePanel(
-            getTranslations().installWizard_firstUserSkippedMessage,
-          );
+          showCompletePanel(["first-user"]);
         } else {
           showConfigureInstance();
         }
@@ -204,9 +138,7 @@ export default function createForms({
           setButtonsDisabled(false);
           showFieldErrors(response.data);
         } else if (firstUserSkipped) {
-          showCompletePanel(
-            getTranslations().installWizard_firstUserSkippedMessage,
-          );
+          showCompletePanel(["first-user"]);
         } else {
           showStatePanel();
         }
@@ -217,12 +149,7 @@ export default function createForms({
 
   function skipConfigureInstance() {
     setButtonsDisabled(true);
-    const translations = getTranslations();
-    showCompletePanel(
-      (firstUserSkipped
-        ? translations.installWizard_firstUserSkippedMessage
-        : "") + translations.installWizard_configureInstanceSkippedMessage,
-    );
+    showCompletePanel(firstUserSkipped ? ["first-user", "url"] : ["url"]);
   }
 
   return {

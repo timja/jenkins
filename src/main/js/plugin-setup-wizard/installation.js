@@ -22,98 +22,48 @@
  * THE SOFTWARE.
  */
 
-import { escape, toElementId } from "./html";
+import { toElementId } from "./html";
 
 const POLL_INTERVAL = 250;
 
-function progressPanel({ translations, installing }) {
-  const title = escape(translations.installWizard_installing_title);
-  return `
-    <div class="modal-header">
-      <h4 class="modal-title">${title}</h4>
-    </div>
-    <div class="modal-body installing-body">
-      <div class="jumbotron welcome-panel installing-panel">
-        <h1>${title}</h1>
-        <div class="progress">
-          <div class="progress-bar progress-bar-striped active" role="progressbar" aria-label="${title}" aria-valuemin="0" aria-valuemax="100" style="width: 0%;"></div>
-        </div>
-      </div>
-      <div class="selected-plugin-progress">
-        ${installing
-          .map(
-            ({ name, title, installStatus }) =>
-              `<div class="selected-plugin ${installStatus}" id="installing-${toElementId(name)}">${escape(title)}</div>`,
-          )
-          .join("")}
-      </div>
-      <div class="install-console">
-        <div class="install-console-scroll">
-          <div class="install-text"></div>
-        </div>
-        <div class="dependency-legend">${escape(translations.installWizard_installingConsole_dependencyIndicatorNote)}</div>
-      </div>
-    </div>`;
+const progressPanel = {
+  template: "setup-wizard-progress",
+  update(container, { installing }) {
+    const list = container.querySelector(".selected-plugin-progress");
+    installing.forEach(({ name, title, installStatus }) => {
+      const id = `installing-${toElementId(name)}`;
+      let row = document.getElementById(id);
+      if (!row) {
+        row = document.createElement("div");
+        row.id = id;
+        list.append(row);
+      }
+      row.className = `selected-plugin ${installStatus}`;
+      row.textContent = title;
+    });
+  },
+};
+
+function listInstalled(container, { installing }) {
+  const list = container.querySelector(".selected-plugin-progress");
+  installing.forEach(({ name, title, installStatus }) => {
+    const row = document.createElement("div");
+    row.className = `selected-plugin ${installStatus}`;
+    row.dataset.name = toElementId(name);
+    row.textContent = title;
+    list.append(row);
+  });
 }
 
-function installedPlugins(installing) {
-  return `
-    <div class="selected-plugin-progress success-panel">
-      ${installing
-        .map(
-          ({ name, title, installStatus }) =>
-            `<div class="selected-plugin ${installStatus}" data-name="${toElementId(name)}">${escape(title)}</div>`,
-        )
-        .join("")}
-    </div>`;
-}
+const failuresPanel = {
+  template: "setup-wizard-failures",
+  fill: listInstalled,
+};
 
-function failuresPanel({ translations, installing }) {
-  return `
-    <div class="modal-header">
-      <h4 class="modal-title">${escape(translations.installWizard_welcomePanel_title)}</h4>
-    </div>
-    <div class="modal-body">
-      <div class="jumbotron welcome-panel success-panel">
-        <h1>${escape(translations.installWizard_pluginInstallFailure_title)}</h1>
-        <p>${escape(translations.installWizard_pluginInstallFailure_message)}</p>
-        <button type="button" class="btn btn-primary retry-failed-plugins">
-          ${escape(translations.installWizard_retry)}
-        </button>
-      </div>
-      ${installedPlugins(installing)}
-    </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-link continue-with-failed-plugins">
-        ${escape(translations.installWizard_continue)}
-      </button>
-      <button type="button" class="btn btn-primary retry-failed-plugins">
-        ${escape(translations.installWizard_retry)}
-      </button>
-    </div>`;
-}
-
-function incompletePanel({ translations, installing }) {
-  return `
-    <div class="modal-header">
-      <h4 class="modal-title">${escape(translations.installWizard_installIncomplete_title)}</h4>
-    </div>
-    <div class="modal-body">
-      <div class="jumbotron welcome-panel success-panel">
-        <h1>${escape(translations.installWizard_installIncomplete_banner)}</h1>
-        <p>${escape(translations.installWizard_installIncomplete_message)}</p>
-      </div>
-      ${installedPlugins(installing)}
-    </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-link install-home">
-        ${escape(translations.installWizard_goBack)}
-      </button>
-      <button type="button" class="btn btn-primary resume-installation">
-        ${escape(translations.installWizard_installIncomplete_resumeInstallationButtonLabel)}
-      </button>
-    </div>`;
-}
+const incompletePanel = {
+  template: "setup-wizard-incomplete",
+  fill: listInstalled,
+};
 
 /** Turns a status from the update center, such as SuccessButRequiresRestart, into the class that shows it. */
 function toState(installStatus) {
@@ -162,8 +112,8 @@ export default function createInstallation({
 
   function install(names) {
     plugins.select(names);
-    // a function of its own, so that the progress panel is shown afresh once the installation has started
-    panels.setPanel((data) => progressPanel({ ...data, installing: [] }));
+    // an object of its own, so that the progress panel is shown afresh once the installation has started
+    panels.setPanel({ ...progressPanel }, { installing: [] });
     pluginManager.installPlugins(
       names,
       guard(() => showStatePanel()),
@@ -239,13 +189,16 @@ export default function createInstallation({
 
     // follow the log, unless the user has scrolled up
     const following = log.scrollTop + log.clientHeight >= log.scrollHeight - 1;
-    log.querySelector(".install-text").innerHTML = jobs
+    const text = log.querySelector(".install-text");
+    text.replaceChildren();
+    jobs
       .filter(({ installStatus }) => toState(installStatus) !== "pending")
-      .map(
-        ({ name, title }) =>
-          `<div class="${plugins.isSelected(name) ? "selected" : "dependent"}">${escape(title)}</div>`,
-      )
-      .join("");
+      .forEach(({ name, title }) => {
+        const line = document.createElement("div");
+        line.className = plugins.isSelected(name) ? "selected" : "dependent";
+        line.textContent = title;
+        text.append(line);
+      });
     if (following) {
       log.scrollTop = log.scrollHeight;
     }

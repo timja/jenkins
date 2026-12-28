@@ -24,7 +24,6 @@
 
 import jenkins from "@/util/jenkins";
 import pluginManager from "@/api/pluginManager";
-import { createElementFromHtml } from "@/util/dom";
 import createForms from "./forms";
 import createInstallation from "./installation";
 import createPanelHost from "./panel-host";
@@ -37,6 +36,7 @@ import {
 } from "./panels";
 import createPlugins from "./plugins";
 import createSelection from "./selection";
+import { cloneElement } from "./templates";
 
 const RESTART_POLL_INTERVAL = 1000;
 
@@ -46,26 +46,14 @@ const RESTART_POLL_INTERVAL = 1000;
  * @param {HTMLElement} parent the element to add the wizard to
  */
 export default function createPluginSetupWizard(parent) {
-  const wizard = createElementFromHtml(`
-    <div class="plugin-setup-wizard bootstrap-3">
-      <div class="modal fade in" style="display: block;">
-        <div class="modal-dialog">
-          <div class="modal-content"></div>
-        </div>
-      </div>
-    </div>`);
+  const wizard = cloneElement("setup-wizard");
   parent.append(wizard);
 
-  let translations = {};
-  const getTranslations = () => translations;
-  const panels = createPanelHost(
-    wizard.querySelector(".modal-content"),
-    getTranslations,
-  );
+  const panels = createPanelHost(wizard.querySelector(".modal-content"));
   const plugins = createPlugins();
 
-  function showError(errorMessage) {
-    panels.setPanel(errorPanel, { errorMessage });
+  function showError(error) {
+    panels.setPanel(errorPanel, error);
   }
 
   /**
@@ -77,11 +65,9 @@ export default function createPluginSetupWizard(parent) {
         // HtmlUnit doesn't support spread syntax in calls
         success.apply(null, args);
       } else if (!this.errorMessage || this.errorMessage === "timeout") {
-        showError(translations.installWizard_error_connection);
+        showError({ reason: "connection" });
       } else {
-        showError(
-          `${translations.installWizard_error_message} ${this.errorMessage}`,
-        );
+        showError({ reason: "installation", details: this.errorMessage });
       }
     };
   }
@@ -95,10 +81,10 @@ export default function createPluginSetupWizard(parent) {
     (stateHandlers[state] || stateHandlers.DEFAULT)();
   }
 
-  /** @param {string} [message] HTML to show above the usual text */
-  function showCompletePanel(message) {
+  /** @param {string[]} [skipped] the steps that the user skipped */
+  function showCompletePanel(skipped) {
     pluginManager.getRestartStatus((restartStatus) => {
-      panels.setPanel(completePanel, { ...restartStatus, message });
+      panels.setPanel(completePanel, { ...restartStatus, skipped });
     });
   }
 
@@ -117,7 +103,6 @@ export default function createPluginSetupWizard(parent) {
     showStatePanel,
     showCompletePanel,
     showError,
-    getTranslations,
   });
 
   // by the name of the InstallState
@@ -147,7 +132,7 @@ export default function createPluginSetupWizard(parent) {
       } else if (this.isError || status.restartSupported) {
         setTimeout(waitForRestart, RESTART_POLL_INTERVAL);
       } else {
-        showError(translations.installWizard_error_restartNotSupported);
+        showError({ reason: "restart" });
       }
     });
   }
@@ -182,7 +167,6 @@ export default function createPluginSetupWizard(parent) {
   });
 
   function applyExtensions() {
-    const translationOverrides = [];
     (window.setupWizardExtensions || []).forEach((extension) => {
       try {
         extension({
@@ -192,8 +176,6 @@ export default function createPluginSetupWizard(parent) {
           setPanel: panels.setPanel,
           addActions: (added) => Object.assign(actions, added),
           addStateHandlers: (added) => Object.assign(stateHandlers, added),
-          translationOverride: (override) =>
-            translationOverrides.push(override),
           setSelectedPluginNames: plugins.select,
           showStatePanel,
           installPlugins: installation.install,
@@ -205,7 +187,6 @@ export default function createPluginSetupWizard(parent) {
         console.error("Failed to load an extension of the setup wizard", e);
       }
     });
-    return translationOverrides;
   }
 
   /** Shows the step that Jenkins is at, which is not the first one if the page was reloaded. */
@@ -232,34 +213,29 @@ export default function createPluginSetupWizard(parent) {
     );
   }
 
-  // the page isn't blank while the translations load and the connection is tested
+  // the page isn't blank while the connection is tested
   panels.setPanel(loadingPanel);
-  const translationOverrides = applyExtensions();
+  applyExtensions();
 
-  jenkins.loadTranslations("jenkins.install.pluginSetupWizard", (loaded) => {
-    translations = loaded;
-    translationOverrides.forEach((override) => override(translations));
-
-    jenkins.testConnectivity(
-      window.defaultUpdateSiteId,
-      guard((isConnected, isFatal, errorMessage) => {
-        if (!isConnected) {
-          if (isFatal) {
-            console.error(
-              "Failed to check the connection to the default update site: " +
-                errorMessage,
-            );
-          }
-          panels.setPanel(offlinePanel);
-          return;
+  jenkins.testConnectivity(
+    window.defaultUpdateSiteId,
+    guard((isConnected, isFatal, errorMessage) => {
+      if (!isConnected) {
+        if (isFatal) {
+          console.error(
+            "Failed to check the connection to the default update site: " +
+              errorMessage,
+          );
         }
-        pluginManager.init(
-          guard(() => {
-            plugins.select(pluginManager.recommendedPluginNames());
-            start();
-          }),
-        );
-      }),
-    );
-  });
+        panels.setPanel(offlinePanel);
+        return;
+      }
+      pluginManager.init(
+        guard(() => {
+          plugins.select(pluginManager.recommendedPluginNames());
+          start();
+        }),
+      );
+    }),
+  );
 }

@@ -22,13 +22,6 @@
  * THE SOFTWARE.
  */
 
-import { xmlEscape } from "@/util/security";
-
-/** Escapes a value for use in HTML; missing values become empty. */
-export function escape(value) {
-  return value === undefined || value === null ? "" : xmlEscape(String(value));
-}
-
 /** Turns a name, such as that of a plugin or category, into one that is safe in an ID. */
 export function toElementId(name) {
   return String(name).replace(/\W+/g, "_");

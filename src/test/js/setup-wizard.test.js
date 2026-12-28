@@ -23,9 +23,13 @@
  */
 
 import translationsSource from "../../../core/src/main/resources/jenkins/install/pluginSetupWizard.properties?raw";
+import templatesSource from "../../../core/src/main/resources/jenkins/install/pluginSetupWizard.jelly?raw";
+import panelSource from "../../../core/src/main/resources/jenkins/install/SetupWizard/panel.jelly?raw";
+import panelFooterSource from "../../../core/src/main/resources/jenkins/install/SetupWizard/panelFooter.jelly?raw";
+import renderJelly from "./jelly";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const TRANSLATIONS = Object.fromEntries(
+const TEXTS = Object.fromEntries(
   translationsSource
     .replace(/\\\n/g, "")
     .split("\n")
@@ -35,6 +39,11 @@ const TRANSLATIONS = Object.fromEntries(
       line.slice(line.indexOf("=") + 1),
     ]),
 );
+
+const TEMPLATES = renderJelly(templatesSource, {
+  tags: { panel: panelSource, panelFooter: panelFooterSource },
+  texts: TEXTS,
+});
 
 const CATEGORIES = [
   {
@@ -87,7 +96,6 @@ let latency;
 /** Starts the wizard against a fake server, on which `overrides` replace the default responses. */
 async function start(overrides = {}) {
   routes = {
-    "/i18n/resourceBundle": ok(TRANSLATIONS),
     "/updateCenter/connectionStatus": ok({ updatesite: "OK", internet: "OK" }),
     "/setupWizard/platformPluginList": ok(CATEGORIES),
     "/updateCenter/installStatus": ok({ state: "NEW", jobs: [] }),
@@ -169,7 +177,7 @@ describe("setup wizard", () => {
     document.head.dataset.rooturl = "/jenkins";
     document.body.dataset.version = "2.600";
     document.body.innerHTML =
-      "<div class='plugin-setup-wizard-container'></div>";
+      "<div class='plugin-setup-wizard-container'></div>" + TEMPLATES;
     window.defaultUpdateSiteId = "default";
     window.setupWizardExtensions = [];
     window.crumb = {
@@ -233,7 +241,9 @@ describe("setup wizard", () => {
       await click(".install-custom");
 
       await shown("#error-message");
-      expect($("#error-message").textContent).toContain("HTTP 500");
+      expect($("#error-message").textContent).toContain(
+        "An error occurred during installation: HTTP 500",
+      );
       await click(".start-over");
       expect(goTo).toHaveBeenCalledWith("/");
     });
@@ -759,25 +769,29 @@ describe("setup wizard", () => {
       error.mockRestore();
     });
 
-    it("can add states, actions and translations", async () => {
+    it("can add states, actions and panels", async () => {
       const action = vi.fn();
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<template id="custom"><a href="#" class="custom"></a></template>`,
+      );
       window.setupWizardExtensions.push((wizard) => {
-        const panel = ({ translations, baseUrl, name }) =>
-          `<div class="modal-body"><a href="#" class="custom">${translations.title} ${baseUrl()} ${name}</a></div>`;
+        const panel = {
+          template: "custom",
+          fill: (container, { name }) =>
+            (container.querySelector(".custom").textContent = name),
+        };
         wizard.addStateHandlers({
           CUSTOM: () => wizard.setPanel(panel, { name: "extension" }),
         });
         wizard.addActions({ ".custom": action });
-        wizard.translationOverride((translations) => {
-          translations.title = "Hello";
-        });
       });
       await start({
         "/updateCenter/installStatus": ok({ state: "CUSTOM", jobs: [] }),
       });
 
       await click(".custom");
-      expect($(".custom").textContent).toBe("Hello /jenkins extension");
+      expect($(".custom").textContent).toBe("extension");
       expect(action).toHaveBeenCalledTimes(1);
     });
   });
