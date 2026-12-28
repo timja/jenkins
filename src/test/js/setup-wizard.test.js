@@ -348,7 +348,9 @@ describe("setup wizard", () => {
       expect(installed()[0].plugins).toEqual(["ant", "timestamper"]);
       expect($("#installing-timestamper.pending")).not.toBeNull();
       expect($(".progress-bar").style.width).toMatch(/^33\.3/);
-      expect($(".app-setup-wizard__progress-count").textContent).toBe("1 / 3");
+      expect($(".app-setup-wizard__progress-count").textContent.trim()).toBe(
+        "1 / 3",
+      );
 
       routes["/updateCenter/installStatus"] = status("CREATE_ADMIN_USER", {
         structs: "Success",
@@ -405,7 +407,9 @@ describe("setup wizard", () => {
       observer.disconnect();
       expect($("#installing-ant.success")).not.toBeNull();
       expect(Array.from(states).join()).not.toContain("pending");
-      expect($(".app-setup-wizard__progress-count").textContent).toBe("2 / 2");
+      expect($(".app-setup-wizard__progress-count").textContent.trim()).toBe(
+        "2 / 2",
+      );
     });
 
     it("shows progress when Jenkins responds instantly", async () => {
@@ -486,7 +490,7 @@ describe("setup wizard", () => {
         expect(installed()).toHaveLength(2);
         expect(installed()[1].plugins).toEqual(["timestamper"]);
         expect($("#installing-ant.success")).not.toBeNull();
-        expect($(".app-setup-wizard__progress-count").textContent).toBe(
+        expect($(".app-setup-wizard__progress-count").textContent.trim()).toBe(
           "1 / 2",
         );
       });
@@ -563,7 +567,9 @@ describe("setup wizard", () => {
       ]);
       expect(names(".plugin")).toEqual(["ant", "timestamper", "git"]);
       expect(names(".plugin.selected")).toEqual(["ant", "timestamper"]);
-      expect($("#Build_Features").textContent).toBe("Build Features (2/2)");
+      expect($("#Build_Features").textContent.trim()).toBe(
+        "Build Features (2/2)",
+      );
       expect(count()).toContain("(2/3)");
     });
 

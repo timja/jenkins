@@ -22,22 +22,18 @@
  * THE SOFTWARE.
  */
 
+import { render } from "lit-html";
+import { keyed } from "lit-html/directives/keyed.js";
+import { unsafeHTML } from "lit-html/directives/unsafe-html.js";
 import jenkins from "@/util/jenkins";
-import { createElementFromHtml } from "@/util/dom";
-import { CLOSE } from "@/util/symbols";
-import { escape } from "@/util/html";
 
 const FADE_DURATION = 250;
-
-export function logoUrl() {
-  return escape(`${document.head.dataset.imagesurl}/svgs/logo.svg`);
-}
 
 /**
  * Shows one panel of the wizard at a time.
  *
- * A panel is a function that takes an object and returns HTML. Besides the data given to `setPanel`, the object has
- * `translations`, `baseUrl` and `jenkinsVersion`.
+ * A panel is a function that takes an object and returns a template of lit-html, or HTML for the panels of extensions.
+ * Besides the data given to `setPanel`, the object has `translations`, `baseUrl` and `jenkinsVersion`.
  *
  * @param {HTMLElement} container the element to show panels in
  * @param {function(): Object} getTranslations returns the translations, which are empty until they have loaded
@@ -47,13 +43,18 @@ export default function createPanelHost(container, getTranslations) {
   // the panel that replaces the current one after it has faded out
   let next;
 
-  function render(panel, data) {
-    return panel({
+  /** Shows a panel, or updates the parts of it that differ if it is there already. */
+  function show(panel, data) {
+    const content = panel({
       translations: getTranslations(),
       baseUrl: jenkins.baseUrl,
       jenkinsVersion: jenkinsVersion().replace(/(\d[.][\d.]+).*/, "$1"),
       ...data,
     });
+    render(
+      keyed(panel, typeof content === "string" ? unsafeHTML(content) : content),
+      container,
+    );
   }
 
   function setPanel(panel, data, onComplete) {
@@ -70,7 +71,7 @@ export default function createPanelHost(container, getTranslations) {
         .querySelector(".app-setup-wizard__body")
         ?.getAnimations?.()[0]
         ?.cancel();
-      update(render(panel, data));
+      show(panel, data);
       loadContent(onComplete);
       return;
     }
@@ -102,61 +103,8 @@ export default function createPanelHost(container, getTranslations) {
     const { panel, data, onComplete } = next;
     next = undefined;
     currentPanel = panel;
-    container.innerHTML = render(panel, data);
-
-    container
-      .querySelector(".app-setup-wizard__header")
-      ?.prepend(
-        createElementFromHtml(
-          `<div class="app-setup-wizard__logo"><img src="${logoUrl()}" alt="" /><span>Jenkins</span></div>`,
-        ),
-      );
-    container
-      .querySelector(".app-setup-wizard__header--closeable")
-      ?.append(
-        createElementFromHtml(
-          `<button type="button" class="jenkins-button jenkins-button--tertiary close" aria-label="Close">${CLOSE}</button>`,
-        ),
-      );
-
-    const versionTitle = getTranslations().installWizard_jenkinsVersionTitle;
-    if (versionTitle) {
-      let footer = container.querySelector(".app-setup-wizard__footer");
-      if (!footer) {
-        footer = createElementFromHtml(
-          `<footer class="app-setup-wizard__footer"></footer>`,
-        );
-        container.append(footer);
-      }
-      footer.prepend(
-        createElementFromHtml(
-          `<div class="jenkins-version">${escape(versionTitle)} ${escape(jenkinsVersion())}</div>`,
-        ),
-      );
-    }
-
+    show(panel, data);
     loadContent(() => onComplete.forEach((callback) => callback?.()));
-  }
-
-  /** Replaces the elements with an ID that differ, which keeps the scroll position and focus. */
-  function update(html) {
-    const focusedId = document.activeElement?.id;
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    template.content.querySelectorAll("[id]").forEach((element) => {
-      const existing = document.getElementById(element.id);
-      if (
-        existing &&
-        existing !== element &&
-        existing.outerHTML !== element.outerHTML
-      ) {
-        existing.replaceWith(element);
-      }
-    });
-
-    if (focusedId && document.activeElement?.id !== focusedId) {
-      document.getElementById(focusedId)?.focus({ preventScroll: true });
-    }
   }
 
   /** Fills the elements that name a URL to load their content from. */

@@ -22,12 +22,13 @@
  * THE SOFTWARE.
  */
 
+import { html, render } from "lit-html";
 import jenkins from "@/util/jenkins";
 import pluginManager from "@/api/pluginManager";
-import { createElementFromHtml } from "@/util/dom";
 import createForms from "./forms";
 import createInstallation from "./installation";
-import createPanelHost, { logoUrl } from "./panel-host";
+import { logoUrl } from "./layout";
+import createPanelHost from "./panel-host";
 import {
   completePanel,
   errorPanel,
@@ -46,18 +47,22 @@ const RESTART_POLL_INTERVAL = 1000;
  * @param {HTMLElement} parent the element to add the wizard to
  */
 export default function createPluginSetupWizard(parent) {
-  const wizard = createElementFromHtml(`
-    <div class="plugin-setup-wizard app-setup-wizard">
-      <div class="app-setup-wizard__dialog">
-        <div class="app-branding app-setup-wizard__branding">
-          <div class="app-branding__conic">
-            <img src="${logoUrl()}" alt="" />
+  render(
+    html`
+      <div class="plugin-setup-wizard app-setup-wizard">
+        <div class="app-setup-wizard__dialog">
+          <div class="app-branding app-setup-wizard__branding">
+            <div class="app-branding__conic">
+              <img src=${logoUrl()} alt="" />
+            </div>
           </div>
+          <div class="app-setup-wizard__content"></div>
         </div>
-        <div class="app-setup-wizard__content"></div>
       </div>
-    </div>`);
-  parent.append(wizard);
+    `,
+    parent,
+  );
+  const wizard = parent.querySelector(".plugin-setup-wizard");
 
   let translations = {};
   const getTranslations = () => translations;

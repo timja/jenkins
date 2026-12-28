@@ -44,6 +44,18 @@ class LegacyScriptsPlugin {
   }
 }
 
+// Babel breaks classes that have a method with the same name, which the minified code of lit-html has:
+// class k { k() { return new k(); } } refers to a variable that doesn't exist
+const renameClasses = () => ({
+  visitor: {
+    Program({ scope }) {
+      Object.entries(scope.bindings)
+        .filter(([, binding]) => binding.path.isClassDeclaration())
+        .forEach(([name]) => scope.rename(name, scope.generateUid("Class")));
+    },
+  },
+});
+
 module.exports = (env, argv) => ({
   mode: "development",
   entry: {
@@ -188,6 +200,15 @@ module.exports = (env, argv) => ({
         exclude: /node_modules/,
         loader: "babel-loader",
       },
+      {
+        // HtmlUnit, which runs the scripts in the Java tests, can't parse the syntax that lit-html is published in
+        test: /[\\/]node_modules[\\/]lit-html[\\/].*\.js$/,
+        loader: "babel-loader",
+        options: {
+          presets: [["@babel/preset-env", { forceAllTransforms: true }]],
+          plugins: [renameClasses],
+        },
+      },
     ],
   },
   optimization: {
@@ -195,7 +216,8 @@ module.exports = (env, argv) => ({
       chunks: "async",
       cacheGroups: {
         commons: {
-          test: /[\\/]node_modules[\\/]/,
+          // only the setup wizard uses lit-html, but every page loads the vendors
+          test: /[\\/]node_modules[\\/](?!lit-html[\\/])/,
           name: "vendors",
           chunks: "all",
         },

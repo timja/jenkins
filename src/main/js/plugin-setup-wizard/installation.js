@@ -22,104 +22,155 @@
  * THE SOFTWARE.
  */
 
-import { escape, toElementId } from "@/util/html";
+import { html, nothing } from "lit-html";
+import { styleMap } from "lit-html/directives/style-map.js";
+import { toElementId } from "@/util/html";
+import { button, layout } from "./layout";
 
 const POLL_INTERVAL = 250;
 
-function progressPanel({ translations, installing }) {
-  const title = escape(translations.installWizard_installing_title);
-  return `
-    <header class="app-setup-wizard__header">
-      <h1>${title}</h1>
-    </header>
-    <div class="app-setup-wizard__body app-setup-wizard__installation">
-      <div class="app-setup-wizard__progress">
-        <h2 id="installing-title">${escape(translations.installWizard_installing_banner)}</h2>
-        <span class="app-setup-wizard__progress-count"></span>
-        <div class="app-progress-bar">
-          <span class="progress-bar app-progress-bar--animate" role="progressbar" aria-labelledby="installing-title" aria-valuemin="0" aria-valuemax="100" style="width: 0%;"></span>
+function progressPanel({ translations, installing, complete = 0, total }) {
+  const percentage = total ? (100 * complete) / total : 0;
+  return layout({
+    title: translations.installWizard_installing_title,
+    body: html`
+      <div class="app-setup-wizard__body app-setup-wizard__installation">
+        <div class="app-setup-wizard__progress">
+          <h2 id="installing-title">
+            ${translations.installWizard_installing_banner}
+          </h2>
+          <span class="app-setup-wizard__progress-count">
+            ${total ? `${complete} / ${total}` : nothing}
+          </span>
+          <div class="app-progress-bar">
+            <span
+              class="progress-bar app-progress-bar--animate"
+              role="progressbar"
+              aria-labelledby="installing-title"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow=${Math.round(percentage)}
+              style=${styleMap({ width: `${percentage}%` })}
+            ></span>
+          </div>
+        </div>
+        <div class="app-setup-wizard__plugins">
+          ${installing.map(progressRow)}
         </div>
       </div>
-      <div class="app-setup-wizard__plugins">
-        ${installing.map(progressRow).join("")}
-      </div>
-    </div>`;
+    `,
+  });
 }
 
 /** Shows a plugin with the dependency that is being installed for it. */
 function progressRow({ name, title, installStatus, currentDependency }) {
-  return `
-    <div class="selected-plugin ${installStatus}" id="installing-${toElementId(name)}">
+  return html`
+    <div
+      class="selected-plugin ${installStatus}"
+      id="installing-${toElementId(name)}"
+    >
       <div>
-        ${escape(title)}
-        ${currentDependency ? `<div class="app-setup-wizard__plugin-detail">${escape(currentDependency)}</div>` : ""}
+        ${title}
+        ${
+          currentDependency
+            ? html`
+                <div class="app-setup-wizard__plugin-detail">
+                  ${currentDependency}
+                </div>
+              `
+            : nothing
+        }
       </div>
-    </div>`;
-}
-
-function installedPlugins(installing) {
-  return `
-    <div class="app-setup-wizard__plugins">
-      ${installing
-        .map(
-          ({ name, title, installStatus }) =>
-            `<div class="selected-plugin ${installStatus}" data-name="${toElementId(name)}">${escape(title)}</div>`,
-        )
-        .join("")}
-    </div>`;
+    </div>
+  `;
 }
 
 function failureRow({ name, title, errorMessage, neededBy }, translations) {
-  return `
-    <div class="selected-plugin fail" data-name="${toElementId(name)}">
+  return html`
+    <div class="selected-plugin fail" data-name=${toElementId(name)}>
       <div>
-        <strong>${escape(title)}</strong>
-        ${errorMessage ? `<div class="app-setup-wizard__failure-reason">${escape(errorMessage)}</div>` : ""}
-        ${neededBy.length > 0 ? `<div>${escape(translations.installWizard_pluginInstallFailure_neededBy)} ${escape(neededBy.join(", "))}</div>` : ""}
+        <strong>${title}</strong>
+        ${
+          errorMessage
+            ? html`
+                <div class="app-setup-wizard__failure-reason">
+                  ${errorMessage}
+                </div>
+              `
+            : nothing
+        }
+        ${
+          neededBy.length > 0
+            ? html`
+                <div>
+                  ${translations.installWizard_pluginInstallFailure_neededBy}
+                  ${neededBy.join(", ")}
+                </div>
+              `
+            : nothing
+        }
       </div>
-    </div>`;
+    </div>
+  `;
 }
 
 function failuresPanel({ translations, causes }) {
-  return `
-    <header class="app-setup-wizard__header">
-      <h1>${escape(translations.installWizard_welcomePanel_title)}</h1>
-    </header>
-    <div class="app-setup-wizard__body app-setup-wizard__message">
-      <h2>${escape(translations.installWizard_pluginInstallFailure_title)}</h2>
-      <p>${escape(translations.installWizard_pluginInstallFailure_message)}</p>
-      <div class="app-setup-wizard__failures">
-        ${causes.map((cause) => failureRow(cause, translations)).join("")}
+  return layout({
+    title: translations.installWizard_welcomePanel_title,
+    body: html`
+      <div class="app-setup-wizard__body app-setup-wizard__message">
+        <h2>${translations.installWizard_pluginInstallFailure_title}</h2>
+        <p>${translations.installWizard_pluginInstallFailure_message}</p>
+        <div class="app-setup-wizard__failures">
+          ${causes.map((cause) => failureRow(cause, translations))}
+        </div>
       </div>
-    </div>
-    <footer class="app-setup-wizard__footer">
-      <button type="button" class="jenkins-button jenkins-button--tertiary continue-with-failed-plugins">
-        ${escape(translations.installWizard_continue)}
-      </button>
-      <button type="button" class="jenkins-button jenkins-button--primary retry-failed-plugins">
-        ${escape(translations.installWizard_retry)}
-      </button>
-    </footer>`;
+    `,
+    buttons: [
+      button(
+        "jenkins-button--tertiary continue-with-failed-plugins",
+        translations.installWizard_continue,
+      ),
+      button(
+        "jenkins-button--primary retry-failed-plugins",
+        translations.installWizard_retry,
+      ),
+    ],
+  });
 }
 
 function incompletePanel({ translations, installing }) {
-  return `
-    <header class="app-setup-wizard__header">
-      <h1>${escape(translations.installWizard_installIncomplete_title)}</h1>
-    </header>
-    <div class="app-setup-wizard__body app-setup-wizard__message">
-      <h2>${escape(translations.installWizard_installIncomplete_banner)}</h2>
-      <p>${escape(translations.installWizard_installIncomplete_message)}</p>
-      ${installedPlugins(installing)}
-    </div>
-    <footer class="app-setup-wizard__footer">
-      <button type="button" class="jenkins-button jenkins-button--tertiary install-home">
-        ${escape(translations.installWizard_goBack)}
-      </button>
-      <button type="button" class="jenkins-button jenkins-button--primary resume-installation">
-        ${escape(translations.installWizard_installIncomplete_resumeInstallationButtonLabel)}
-      </button>
-    </footer>`;
+  return layout({
+    title: translations.installWizard_installIncomplete_title,
+    body: html`
+      <div class="app-setup-wizard__body app-setup-wizard__message">
+        <h2>${translations.installWizard_installIncomplete_banner}</h2>
+        <p>${translations.installWizard_installIncomplete_message}</p>
+        <div class="app-setup-wizard__plugins">
+          ${installing.map(
+            ({ name, title, installStatus }) => html`
+              <div
+                class="selected-plugin ${installStatus}"
+                data-name=${toElementId(name)}
+              >
+                ${title}
+              </div>
+            `,
+          )}
+        </div>
+      </div>
+    `,
+    buttons: [
+      button(
+        "jenkins-button--tertiary install-home",
+        translations.installWizard_goBack,
+      ),
+      button(
+        "jenkins-button--primary resume-installation",
+        translations.installWizard_installIncomplete_resumeInstallationButtonLabel,
+      ),
+    ],
+  });
 }
 
 /** Turns a status from the update center, such as SuccessButRequiresRestart, into the class that shows it. */
@@ -243,12 +294,15 @@ export default function createInstallation({
           state === "INITIAL_PLUGINS_INSTALLING" &&
           (complete < total || failed.size === 0)
         ) {
-          panels.setPanel(progressPanel, { installing });
-          showCompleted(complete, total);
+          panels.setPanel(progressPanel, { installing, complete, total });
           follow();
           setTimeout(updateProgress, POLL_INTERVAL);
         } else {
-          showCompleted(total, total);
+          panels.setPanel(progressPanel, {
+            installing,
+            complete: total,
+            total,
+          });
           showStatePanel(state);
         }
       }),
@@ -280,18 +334,6 @@ export default function createInstallation({
         : undefined;
       dependencies = [];
     });
-  }
-
-  function showCompleted(complete, total) {
-    const bar = wizard.querySelector(".progress-bar");
-    if (!bar) {
-      return;
-    }
-    const percentage = (100 * complete) / total;
-    bar.style.width = percentage + "%";
-    bar.setAttribute("aria-valuenow", Math.round(percentage));
-    wizard.querySelector(".app-setup-wizard__progress-count").textContent =
-      `${complete} / ${total}`;
   }
 
   /** Scrolls to the plugin that is being installed, once for each plugin so that the user can still scroll. */

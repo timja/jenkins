@@ -22,71 +22,79 @@
  * THE SOFTWARE.
  */
 
+import { html } from "lit-html";
 import jenkins from "@/util/jenkins";
 import securityConfig from "@/api/securityConfig";
-import { escape } from "@/util/html";
+import { button, layout } from "./layout";
 
-function framePanel({ title, frame, skip, save }) {
-  return `
-    <header class="app-setup-wizard__header">
-      <h1>${escape(title)}</h1>
-    </header>
-    <div class="app-setup-wizard__body app-setup-wizard__form">
-      ${frame}
-    </div>
-    <footer class="app-setup-wizard__footer">
-      ${skip}
-      ${save}
-    </footer>`;
-}
-
-function button(classes, label, disabled = true) {
-  return `<button type="button" class="jenkins-button ${classes}" ${disabled ? "disabled" : ""}>${escape(label)}</button>`;
+function framePanel({ title, url, id, buttons }) {
+  return layout({
+    title,
+    body: html`
+      <div class="app-setup-wizard__body app-setup-wizard__form">
+        <iframe src=${url} id=${id}></iframe>
+      </div>
+    `,
+    buttons,
+  });
 }
 
 function proxyPanel({ translations, baseUrl }) {
   return framePanel({
     title: translations.installWizard_configureProxy_label,
-    frame: `<iframe src="${escape(baseUrl())}/setupWizard/proxy-configuration" id="setup-proxy"></iframe>`,
-    skip: button(
-      "jenkins-button--tertiary install-home",
-      translations.installWizard_goBack,
-      false,
-    ),
-    save: button(
-      "jenkins-button--primary save-proxy-config",
-      translations.installWizard_configureProxy_save,
-    ),
+    url: `${baseUrl()}/setupWizard/proxy-configuration`,
+    id: "setup-proxy",
+    buttons: [
+      button(
+        "jenkins-button--tertiary install-home",
+        translations.installWizard_goBack,
+      ),
+      button(
+        "jenkins-button--primary save-proxy-config",
+        translations.installWizard_configureProxy_save,
+        true,
+      ),
+    ],
   });
 }
 
 function firstUserPanel({ translations, baseUrl }) {
   return framePanel({
     title: translations.installWizard_addFirstUser_title,
-    frame: `<iframe src="${escape(baseUrl())}/setupWizard/setupWizardFirstUser" id="setup-first-user"></iframe>`,
-    skip: button(
-      "jenkins-button--tertiary skip-first-user",
-      translations.installWizard_skipFirstUser,
-    ),
-    save: button(
-      "jenkins-button--primary save-first-user",
-      translations.installWizard_saveFirstUser,
-    ),
+    url: `${baseUrl()}/setupWizard/setupWizardFirstUser`,
+    id: "setup-first-user",
+    buttons: [
+      button(
+        "jenkins-button--tertiary skip-first-user",
+        translations.installWizard_skipFirstUser,
+        true,
+      ),
+      button(
+        "jenkins-button--primary save-first-user",
+        translations.installWizard_saveFirstUser,
+        true,
+      ),
+    ],
   });
 }
 
 function configureInstancePanel({ translations, baseUrl }) {
   return framePanel({
     title: translations.installWizard_addFirstUser_title,
-    frame: `<iframe src="${escape(baseUrl())}/setupWizard/setupWizardConfigureInstance" id="setup-configure-instance"></iframe>`,
-    skip: button(
-      "jenkins-button--tertiary skip-configure-instance",
-      translations.installWizard_skipConfigureInstance,
-    ),
-    save: button(
-      "jenkins-button--primary save-configure-instance",
-      translations.installWizard_saveConfigureInstance,
-    ),
+    url: `${baseUrl()}/setupWizard/setupWizardConfigureInstance`,
+    id: "setup-configure-instance",
+    buttons: [
+      button(
+        "jenkins-button--tertiary skip-configure-instance",
+        translations.installWizard_skipConfigureInstance,
+        true,
+      ),
+      button(
+        "jenkins-button--primary save-configure-instance",
+        translations.installWizard_saveConfigureInstance,
+        true,
+      ),
+    ],
   });
 }
 
